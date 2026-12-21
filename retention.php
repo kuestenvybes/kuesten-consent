@@ -80,6 +80,12 @@ function site_duration_report(array $rows, array $profiles, array $rules): array
             if (!str_contains($name, '*')) $owners[$name][] = $id;
         }
     }
+    // Match additional observation-only names without extending the cookie blocker.
+    foreach (measurement_profiles() as $id => $patterns) {
+        foreach ($patterns as $pattern) {
+            if ($pattern !== 'client_id' && !in_array($id, $owners[$pattern] ?? [], true)) $owners[$pattern][] = $id;
+        }
+    }
     $latest = [];
     foreach ($rows as $item) {
         $name = $item['name'];
@@ -87,7 +93,7 @@ function site_duration_report(array $rows, array $profiles, array $rules): array
             count($owners[$name] ?? []) !== 1 || $item['time'] <= time() - 30 * DAY_IN_SECONDS) continue;
         $id = $owners[$name][0];
         if (!isset($profiles[$id]) || !isset(retention_references()[$profiles[$id]['name']]) ||
-            !in_array($name, $profiles[$id]['cookies'], true)) continue;
+            !in_array($name, array_merge($profiles[$id]['cookies'], measurement_profiles()[$id] ?? []), true)) continue;
         // A custom prefix could assign this name to another service.
         foreach ($rules as $other => $rule) {
             if ($other === $id) continue;
@@ -121,13 +127,15 @@ function apply_site_durations(array $rules, array $report, array $custom): array
         if (!$profile || !isset($rules[$id]) || (isset($custom[$id]) && $custom[$id]['duration'] !== $profile['duration'])) continue;
         $parts = [];
         foreach ($items as $name => $seconds) {
-            if (in_array($name, $profile['cookies'], true) && is_int($seconds) && ($seconds === -1 || $seconds > 0)) {
+            if (in_array($name, array_merge($profile['cookies'], measurement_profiles()[$id] ?? []), true) && is_int($seconds) && ($seconds === -1 || $seconds > 0)) {
                 $parts[] = $name . ' ' . duration_label($seconds);
             }
         }
         if (!$parts) continue;
         $rules[$id]['duration'] = 'Lokale HTTP-Vorgabe (auch bei blockierten Setzversuchen) · ' .
-            implode(', ', $parts) . '. ' . $profile['duration'];
+            implode(', ', $parts) . '.';
+        $primary = measurement_profiles()[$id][0] ?? null;
+        if (!$primary || !isset($items[$primary])) $rules[$id]['duration'] .= ' ' . $profile['duration'];
     }
     return $rules;
 }
@@ -138,7 +146,9 @@ function duration_source(string $id, array $service): string {
     [$label, , $url] = retention_references()[$profile['name']];
     $manual = settings()['custom'][$id]['duration'] ?? $profile['duration'];
     if ($manual !== $profile['duration']) return 'Eigene Angabe';
-    $prefix = $service['duration'] !== $profile['duration'] ? 'Lokale HTTP-Vorgabe und ' : '';
+    $prefix = '';
+    if (str_starts_with($service['duration'], 'HTTP-Vorgabe beim anonymen')) $prefix = 'Anbieterabruf · Referenz · ';
+    elseif ($service['duration'] !== $profile['duration']) $prefix = 'Lokale HTTP-Vorgabe · Referenz · ';
     $url = $url ?: 'https://github.com/jkwakman/Open-Cookie-Database/tree/f4c74cb948703ec7392f541c75812b6ed97a3512';
     return esc_html($prefix) . '<a href="' . esc_url($url) . '" target="_blank" rel="noopener noreferrer">' . esc_html($label) . '</a>';
 }

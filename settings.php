@@ -30,7 +30,8 @@ function services(): array {
         $defaults[$id]['hosts'] = array_values($defaults[$id]['hosts']);
     }
     $custom = settings()['custom'];
-    return $services = apply_site_durations(array_replace($defaults, $custom), get_option('kvc_site_durations', []), $custom);
+    $rules = apply_site_durations(array_replace($defaults, $custom), get_option('kvc_site_durations', []), $custom);
+    return $services = apply_provider_durations($rules, provider_results(), $custom);
 }
 
 function inventory(): array {
@@ -190,9 +191,9 @@ function settings_page(): void {
     $observations = [];
     foreach (recent_lifetimes() as $item) {
         if ($item['source'] === 'scanner') continue;
-        $owner = cookie_service($item['name'], services());
+        $owner = measurement_owner($item['name']) ?? cookie_service($item['name'], services());
         if (!$owner) continue;
-        $source = ['header' => 'HTTP', 'blocked' => 'HTTP blockiert', 'js' => 'JavaScript', 'store' => 'Restlaufzeit'][$item['source']];
+        $source = ['verified' => 'Nach Schreiben gelesen', 'header' => 'HTTP', 'blocked' => 'HTTP blockiert', 'js' => 'JavaScript', 'store' => 'Restlaufzeit'][$item['source']];
         $observations[$owner][] = $item['name'] . ' (' . $source . ') ' . duration_label($item['seconds']);
     }
     $editable = array_intersect_key(services(), array_intersect_key($detected + $configured + $hints, catalog()));
@@ -336,6 +337,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     delete_option('kvc_host_activity');
     delete_option('kvc_lifetimes');
     delete_option('kvc_site_durations');
+    delete_option('kvc_provider_ttls');
     delete_option('kvc_public_check');
     foreach (channels() as $channel => $label) {
         delete_option('kvc_' . $channel);

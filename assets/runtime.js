@@ -95,11 +95,37 @@
     const nativeFetch = window.fetch.bind(window);
     // Report attributes only. A successful setter call does not prove persistence.
     const timings = new Map();
+    const readbacks = new Set();
+    const writes = new Map();
+    function normalizedName(name) {
+        if (/^aw[0-9]{1,14}$/.test(name)) return 'aw#';
+        const prefix = config.cookiePrefixes.find(prefix => name.startsWith(prefix));
+        return prefix ? prefix + '*' : name;
+    }
+    // Read back only the named, consented cookie. A write can be ignored or capped.
+    // Avoid reporting a pre-existing, different expiry as a newly measured duration.
+    async function readBack(name, seconds, started) {
+        if (!config.measure?.includes(normalizedName(name)) || readbacks.size >= 40 ||
+            !Number.isSafeInteger(seconds) || seconds === 0 || seconds < -1 || name.length > 80) return;
+        const key = normalizedName(name) + ':' + seconds;
+        if (readbacks.has(key)) return;
+        readbacks.add(key);
+        writes.set(name, {seconds, started});
+        try {
+            const matches = await window.cookieStore.getAll({name});
+            if (matches.length !== 1 || matches[0].name !== name) return;
+            const expires = matches[0].expires;
+            if (expires === null && seconds === -1) observe(name, -1, 'verified');
+            if (!Number.isFinite(expires) || seconds <= 0) return;
+            const actual = Math.round((expires - started) / 1000);
+            if (actual > 0 && Math.abs(actual - seconds) <= 1) observe(name, actual, 'verified');
+        } catch { /* No Cookie Store access in this context. */ }
+    }
     function observe(name, seconds, source) {
         if (!/^[a-zA-Z0-9_.-]{1,80}$/.test(name) || /^(wp_|wordpress_|wp-|woocommerce_|kvc_choice_)/i.test(name)) return;
         if (!Number.isSafeInteger(seconds) || !seconds || seconds < -1 || seconds > 3155760000) return;
-        const prefix = config.cookiePrefixes.find(prefix => name.startsWith(prefix));
-        if (prefix) name = prefix + '*';
+        const masked = normalizedName(name);
+        if (masked !== name) name = masked;
         else if (/[a-f0-9]{16,}|\d{8,}|[A-Za-z0-9]{32,}/i.test(name)) return;
         const key = source + ':' + name;
         if (timings.size >= 40 || timings.get(key) === seconds) return;
@@ -113,6 +139,7 @@
             Object.defineProperty(document, 'cookie', {
                 ...descriptor,
                 set(raw) {
+                    const started = Date.now();
                     descriptor.set.call(this, raw);
                     if (typeof raw !== 'string') return;
                     const parts = raw.split(';');
@@ -124,14 +151,38 @@
                         if (/^expires\s*=/i.test(field)) expires = Math.max(0, Math.ceil((Date.parse(field.slice(field.indexOf('=') + 1)) - Date.now()) / 1000));
                     }
                     observe(name, age ?? expires, 'js');
+                    void readBack(name, age ?? expires, started);
                 }
             });
         }
+        // A store change can confirm an earlier expiry caused by a browser cap.
+        // On replacement there may be no event, so keep the independent read-back above.
         window.cookieStore?.addEventListener('change', event => {
             for (const {name, expires} of event.changed) {
+                const write = writes.get(name);
+                if (write && Date.now() - write.started < 2000 && write.seconds > 0 && Number.isFinite(expires)) {
+                    const actual = Math.round((expires - write.started) / 1000);
+                    if (actual > 0 && actual <= write.seconds + 1) observe(name, actual, 'verified');
+                    writes.delete(name);
+                }
                 if (expires !== undefined) observe(name, expires === null ? -1 : Math.max(0, Math.ceil((expires - Date.now()) / 1000)), 'store');
             }
         });
+        if (config.measure?.length && typeof window.cookieStore?.set === 'function') {
+            const nativeSet = window.cookieStore.set;
+            window.cookieStore.set = function (...args) {
+                const started = Date.now();
+                const promise = nativeSet.apply(this, args);
+                const options = args[0];
+                const name = typeof options === 'string' ? options : options?.name;
+                if (typeof name === 'string' && config.measure.includes(normalizedName(name))) {
+                    const expires = options?.expires;
+                    const age = options?.maxAge ?? (expires == null ? -1 : Math.ceil((Number(expires) - started) / 1000));
+                    promise.then(() => readBack(name, age, started), () => {});
+                }
+                return promise;
+            };
+        }
     } catch { /* Restricted browser context. Network protection remains independent. */ }
 
     window.fetch = function (resource, options) {

@@ -40,7 +40,7 @@ function record_channel(string $channel, array $signals): void {
 
 // Restrict automatic server blocking to measurement endpoints. API hosts can also serve orders or payments.
 function server_request($response, $arguments, $url) {
-    if ($response !== false || !did_action('init')) {
+    if ($response !== false || !did_action('init') || ($GLOBALS['kvc_auditing_provider'] ?? null) === $url) {
         return $response;
     }
     $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
@@ -80,6 +80,13 @@ add_filter('pre_http_request', __NAMESPACE__ . '\\server_request', 1, 3);
 function runtime_script(): void {
     $rules = [];
     $prefixes = [];
+    $measure = [];
+    foreach (measurement_profiles() as $id => $patterns) {
+        foreach ($patterns as $pattern) {
+            if (str_ends_with($pattern, '*')) $prefixes[] = substr($pattern, 0, -1);
+            if (allowed($id) && measurement_owner($pattern) === $id) $measure[] = $pattern;
+        }
+    }
     foreach (services() as $id => $service) {
         foreach ($service['cookies'] as $pattern) {
             if (str_ends_with($pattern, '*')) $prefixes[] = substr($pattern, 0, -1);
@@ -93,7 +100,7 @@ function runtime_script(): void {
         'id' => 'kvc-runtime',
         'src' => plugins_url('assets/runtime.js', __FILE__) . '?ver=' . VERSION,
         'data-config' => wp_json_encode([
-            'cookiePrefixes' => $prefixes, 'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
+            'measure' => $measure, 'cookiePrefixes' => array_values(array_unique($prefixes)), 'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('kvc_runtime'),
             'frameAudit' => current_user_can('manage_options') ? wp_create_nonce('kvc_local_frames') : null,
         ]),

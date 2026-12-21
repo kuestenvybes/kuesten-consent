@@ -92,6 +92,7 @@ function scan_batch(): array {
         $more = count($posts) > 10;
         foreach (array_slice($posts, 0, 10) as $post) {
             $content = $post->post_content;
+            collect_measurements($content, (int) $post->ID, $job);
             collect_frames($content, (int) $post->ID, $job);
             [, $seen, $hosts, $cookies, $storage] = filter_html($content);
             // Gutenberg's embed blocks can contain a plain URL rather than an iframe.
@@ -111,7 +112,7 @@ function scan_batch(): array {
             $job['curl_done'] = !$more;
         }
         if (!$more) {
-            $more = scan_frame_batch($job);
+            $more = probe_batch($job) || scan_frame_batch($job);
         }
         if ($more) {
             update_option('kvc_job', $job, false);
@@ -161,7 +162,7 @@ add_action('admin_post_kvc_export', static function (): void {
         'channels' => array_map(static fn($channel) => get_option('kvc_' . $channel, []), array_combine(array_keys(channels()), array_keys(channels()))),
         'browser' => get_option('kvc_browser', []), 'server' => get_option('kvc_server', []),
         'public_check' => get_option('kvc_public_check', []),
-        'host_activity' => recent_host_activity(), 'lifetimes' => recent_lifetimes(),
+        'host_activity' => recent_host_activity(), 'lifetimes' => recent_lifetimes(), 'provider_ttls' => provider_results(),
         'inventory' => inventory(), 'history' => get_option('kvc_history', []),
         'active' => active_services(inventory()['services'] ?? []),
         'checks' => checks(),

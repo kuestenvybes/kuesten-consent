@@ -25,7 +25,12 @@ function header_seconds(string $header, int $now): ?int {
 }
 
 function lifetime_name(string $name): ?string {
+    if ($name === 'aw#') return $name;
     if (!preg_match('/^[a-zA-Z0-9_.-]{1,80}[*]?$/D', $name) || protected_cookie($name)) return null;
+    foreach (measurement_profiles() as $patterns) {
+        $pattern = observed_pattern($name, $patterns);
+        if ($pattern !== null) return $pattern;
+    }
     foreach (services() as $service) {
         foreach ($service['cookies'] as $pattern) {
             if (str_ends_with($pattern, '*') && str_starts_with($name, substr($pattern, 0, -1))) return $pattern;
@@ -42,7 +47,7 @@ function recent_lifetimes(): array {
 
 function save_lifetimes(array $batch, string $channel): void {
     if (!$batch || !empty($GLOBALS['kvc_auditing_embed'])) return;
-    $allowed = ['browser' => ['js', 'store'], 'server' => ['header', 'blocked'], 'scanner' => ['scanner']];
+    $allowed = ['browser' => ['js', 'store', 'verified'], 'server' => ['header', 'blocked'], 'scanner' => ['scanner']];
     $rows = recent_lifetimes();
     $updates = [];
     foreach (array_slice($batch, 0, 40) as $item) {
@@ -51,6 +56,10 @@ function save_lifetimes(array $batch, string $channel): void {
         if (!in_array($source, $allowed[$channel] ?? [], true) ||
             !is_int($seconds) || !$seconds || $seconds < -1 || $seconds > 3155760000 ||
             !is_string($item['name'] ?? null) || ($name = lifetime_name($item['name'])) === null) continue;
+        if ($source === 'verified') {
+            $id = measurement_owner($name);
+            if (!$id || !allowed($id)) continue;
+        }
         $host = $channel === 'scanner' ? ($item['host'] ?? null) : '';
         if (!is_string($host) || ($channel === 'scanner' && !preg_match('/^[a-z0-9.-]{1,253}$/D', $host))) continue;
         $key = $source . ':' . ($host ? $host . ':' : '') . $name;

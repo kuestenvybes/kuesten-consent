@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.1.0/kuesten-consent-1.1.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.2.0/kuesten-consent-1.2.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -20,11 +20,25 @@ Die Messung speichert Name oder Muster, Quelle, Sekunden oder Sitzungskennung al
 
 Für die 55 zuvor unvollständigen Dienste stehen ab Version 1.1.0 sofort Laufzeitangaben zur Verfügung. Unter **Katalog & Laufzeiten** zeigt die letzte Spalte die verwendete Angabe samt Quelle. Die Werte kommen aus dem installierten Plugin. Ein externer Abgleich im Hintergrund findet nicht statt.
 
-Der tägliche WordPress-Cron übernimmt für diese Profile pro Cookie die letzte eindeutige Vorgabe aus HTTP-Headern der eigenen Website einschließlich blockierter Versuche. Er berücksichtigt nur exakte Cookie-Namen der letzten 30 Tage. Mehrdeutige Zuordnungen, Präfixmuster, Browserberichte und Restlaufzeiten des optionalen Scanners bleiben von der automatischen Veröffentlichung ausgenommen. Fehlt ein aktueller Messwert, bleibt die Referenz sichtbar. Protokollfristen und Zuordnungsfenster sind gesondert bezeichnet. Die tatsächliche Dauer kann abweichen.
+Der tägliche WordPress-Cron übernimmt für diese Profile pro Cookie die letzte eindeutige Vorgabe aus HTTP-Headern der eigenen Website einschließlich blockierter Versuche. Er berücksichtigt exakte Namen der letzten 30 Tage und bei den 14 Vergleichsprofilen ausgewählte maskierte Namensmuster. Mehrdeutige Zuordnungen, sonstige Präfixmuster, Browserberichte und Restlaufzeiten des optionalen Scanners bleiben von der automatischen Veröffentlichung ausgenommen. Fehlt ein aktueller Messwert, bleibt die Referenz sichtbar. Protokollfristen und Zuordnungsfenster sind gesondert bezeichnet. Die tatsächliche Dauer kann abweichen.
 
 **Dienste & Einstellungen** zeigt den wirksamen Text neben der editierbaren Vorgabe. Ein eigener abweichender Text hat Vorrang. Feld leeren und speichern aktiviert wieder die Automatik. Ändert sich eine wirksame Laufzeit, fragt das Plugin die Auswahl erneut ab. Alte Belege behalten den damaligen Stand.
 
 Namensbestandteile wie „metrics“ und mögliche Messpfade sind Hinweise. Ein Entwurf für einen unbekannten Anbieter muss vor dem Speichern geprüft und vervollständigt werden.
+
+### Messstatus der 14 Vergleichsprofile
+
+Unter **Katalog & Laufzeiten** zeigt die erste Tabelle Microsoft UET, Pinterest Tag, X Ads, Criteo, Awin, The Trade Desk, Mailchimp Popup, Brevo Tracker, SoundCloud, X Posts, Bandcamp, ProvenExpert, Userlike und Calendly. Die Prüfung startet automatisch. Sie benötigt keinen externen Analysedienst und kein geöffnetes Backend.
+
+**Besucherbrowser.** Nach der jeweiligen Einwilligung prüft das Laufzeitskript auf HTTPS-Seiten benannte Cookies direkt nach dem Schreiben über document.cookie oder die Cookie Store API. Es liest gezielt einen Namen aus, sofern der Browser dies für die eigene Website zulässt. Änderungsereignisse können verkürzte Ablaufzeiten sichtbar machen. Bei gleichnamigen Cookies, fehlenden Ereignissen oder bereits vorhandenen Cookies ist eine eindeutige Messung nicht immer möglich. Eine gemessene Ablaufzeit ist keine Garantie für die spätere Löschung. Erneuerung, Widerruf und vorzeitige Löschung können die Speicherdauer verändern.
+
+Die Besucherberichte enthalten für die Laufzeitmessung Name oder Muster, Sekunden oder Sitzungsstatus und Quelle. Die Prüfungen übertragen keine Cookie-Werte. Die Meldungen können manipuliert werden und dienen der internen Analyse. Das generische client_id wird nur im Kontext einer passenden Bandcamp-Antwort zugeordnet. Ein fremdes iframe oder ein HttpOnly-Cookie ist dem Seitenskript nicht direkt zugänglich. [Cookie Store API](https://developer.mozilla.org/en-US/docs/Web/API/CookieStore/getAll) und [Grenzen von Änderungsereignissen](https://developer.mozilla.org/en-US/docs/Web/API/CookieChangeEvent).
+
+**Anbieterabruf.** Der Inhalts-Scan sucht in veröffentlichten, ungeschützten Beiträgen und Seiten nach passenden script- und iframe-Tags. Bei einer passenden Adresse prüft WordPress über HTTPS je Profil höchstens eine Fundstelle pro Durchlauf mit mindestens 20 Stunden Abstand. Ein Arbeitsschritt ruft maximal eine Ressource ab, mit vier Sekunden Zeitlimit und 8 KiB Antwortlimit. Die Warteschlange enthält Beitrags-ID und URL-Prüfsumme. Bevor der Abruf beginnt, wird die Fundstelle erneut geprüft.
+
+Nur festgelegte Hosts und Pfadmuster sind zugelassen. Die Anbieter sehen die IP des Webservers und die angeforderte öffentliche Ressource. Besucher-Cookies, Anmeldedaten und ursprüngliche Abfrageparameter werden nicht weitergeleitet. Für SoundCloud wird die Playeradresse aus einer öffentlich eingebetteten numerischen Track- oder Playlist-ID neu aufgebaut. Der Prüfer folgt keinen Weiterleitungen und führt keine externen Skripte aus. Diese Abrufe sind unabhängig von der zusätzlichen Hostliste des allgemeinen Frame-Scans. Die Datenflüsse bei der Dokumentation der Website berücksichtigen.
+
+**Auswertung.** Der letzte Abruf pro Profil wird bis zu 30 Tage berücksichtigt. Der Scan wertet nur zum Profil passende Set-Cookie-Header aus. Max-Age hat Vorrang, Expires wird möglichst relativ zum Serverdatum berechnet. Sind nur optionale Zusatzcookies sichtbar, bleibt die Referenz des Hauptcookies erhalten. HTTP-Vorgaben belegen keine Speicherung im Besucherbrowser. Bei fehlenden Headern, reinen JavaScript-Abläufen, dynamisch erzeugten Frames oder nicht unterstützten Pfaden kann ein Vergleichswert bestehen bleiben. Im Analyseexport stehen die Ergebnisse unter provider_ttls. Das Zurücksetzen der Analyse löscht sie.
 
 ### Automatische Dienstbewertung
 

@@ -59,7 +59,8 @@ function assess_host(string $host, array $signals, bool $candidate, bool $frame)
 function directory_page(): void {
     $index = cookie_directory();
     $timings = recent_lifetimes();
-    $sources = ['scanner' => 'Chromium · Restlaufzeit', 'js' => 'JavaScript · Setzversuch', 'store' => 'Browser · Restlaufzeit',
+    measurement_summary($timings);
+    $sources = ['verified' => 'Browser · nach Schreiben gelesen', 'scanner' => 'Chromium · Restlaufzeit', 'js' => 'JavaScript · Setzversuch', 'store' => 'Browser · Restlaufzeit',
         'header' => 'HTTP · Vorgabe', 'blocked' => 'HTTP · blockiert'];
     $query = is_string($_GET['q'] ?? null) ? trim(sanitize_text_field(wp_unslash($_GET['q']))) : '';
     $matches = static fn($fields) => $query === '' || stripos(implode(' ', $fields), $query) !== false;
@@ -75,7 +76,7 @@ function directory_page(): void {
             <thead><tr><th>Cookie · Dienst</th><th>Quelle</th><th>Laufzeit</th><th>Referenz</th><th>Zuletzt</th></tr></thead><tbody>
             <?php foreach ($timings as $item) :
                 $name = $item['name'];
-                $id = $item['source'] === 'scanner' ? null : cookie_service($name, services());
+                $id = $item['source'] === 'scanner' ? null : (measurement_owner($name) ?? cookie_service($name, services()));
                 ?>
                 <tr><td><code><?php echo esc_html($name); ?></code><br><?php echo esc_html(($item['host'] ?? '') ?: (services()[$id]['name'] ?? 'Offen')); ?></td>
                     <td><?php echo esc_html($sources[$item['source']]); ?></td>
