@@ -100,7 +100,7 @@
     for (const button of document.querySelectorAll('[data-kvc-host]')) {
         button.addEventListener('click', () => {
             const host = button.dataset.kvcHost;
-            edit({ hosts: [host], id: host.replaceAll('.', '-').slice(0, 40) }, true);
+            edit({ ...JSON.parse(button.dataset.kvcDraft || '{}'), hosts: [host], id: host.replaceAll('.', '-').slice(0, 40) }, true);
         });
     }
 })();

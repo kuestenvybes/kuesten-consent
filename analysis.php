@@ -161,7 +161,7 @@ add_action('admin_post_kvc_export', static function (): void {
         'channels' => array_map(static fn($channel) => get_option('kvc_' . $channel, []), array_combine(array_keys(channels()), array_keys(channels()))),
         'browser' => get_option('kvc_browser', []), 'server' => get_option('kvc_server', []),
         'public_check' => get_option('kvc_public_check', []),
-        'host_activity' => recent_host_activity(),
+        'host_activity' => recent_host_activity(), 'lifetimes' => recent_lifetimes(),
         'inventory' => inventory(), 'history' => get_option('kvc_history', []),
         'active' => active_services(inventory()['services'] ?? []),
         'checks' => checks(),

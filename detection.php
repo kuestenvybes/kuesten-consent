@@ -79,7 +79,11 @@ add_filter('pre_http_request', __NAMESPACE__ . '\\server_request', 1, 3);
 
 function runtime_script(): void {
     $rules = [];
+    $prefixes = [];
     foreach (services() as $id => $service) {
+        foreach ($service['cookies'] as $pattern) {
+            if (str_ends_with($pattern, '*')) $prefixes[] = substr($pattern, 0, -1);
+        }
         $rules[$id] = [
             'hosts' => $service['hosts'], 'essential' => $service['essential'],
             'allowed' => allowed($id),
@@ -89,7 +93,7 @@ function runtime_script(): void {
         'id' => 'kvc-runtime',
         'src' => plugins_url('assets/runtime.js', __FILE__) . '?ver=' . VERSION,
         'data-config' => wp_json_encode([
-            'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
+            'cookiePrefixes' => $prefixes, 'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('kvc_runtime'),
             'frameAudit' => current_user_can('manage_options') ? wp_create_nonce('kvc_local_frames') : null,
         ]),
@@ -106,6 +110,11 @@ function runtime_report(): void {
     $report = json_decode($raw, true);
     if (!is_array($report) || count($report) > 40) {
         wp_send_json_error(null, 400);
+    }
+    $metadata = wp_unslash($_POST['lifetimes'] ?? '');
+    if (is_string($metadata) && strlen($metadata) <= 8000) {
+        $batch = json_decode($metadata, true, 4);
+        if (is_array($batch)) save_lifetimes($batch, 'browser');
     }
     $frames = [];
     $candidates = [];

@@ -2,7 +2,7 @@
     const config = JSON.parse(document.currentScript.dataset.config);
     const rules = Object.entries(config.rules);
     const reported = new Set();
-    let pending = [];
+    let pending = [], lifetimes = [];
     let timer;
 
     function report(host, id, kind = 'resource', rule = '') {
@@ -17,12 +17,13 @@
         timer = null;
         const batch = pending;
         pending = [];
+        const metadata = lifetimes.splice(0, 40);
         try {
             const response = await nativeFetch(config.endpoint, {
                 method: 'POST', mode: 'same-origin', keepalive: true,
                 headers: {'X-KVC': '1'},
                 body: new URLSearchParams({
-                    action: 'kvc_runtime', _ajax_nonce: config.nonce, report: JSON.stringify(batch)
+                    action: 'kvc_runtime', _ajax_nonce: config.nonce, report: JSON.stringify(batch), lifetimes: JSON.stringify(metadata)
                 })
             });
             const result = await response.json();
@@ -92,6 +93,47 @@
     }
 
     const nativeFetch = window.fetch.bind(window);
+    // Report attributes only. A successful setter call does not prove persistence.
+    const timings = new Map();
+    function observe(name, seconds, source) {
+        if (!/^[a-zA-Z0-9_.-]{1,80}$/.test(name) || /^(wp_|wordpress_|wp-|woocommerce_|kvc_choice_)/i.test(name)) return;
+        if (!Number.isSafeInteger(seconds) || !seconds || seconds < -1 || seconds > 3155760000) return;
+        const prefix = config.cookiePrefixes.find(prefix => name.startsWith(prefix));
+        if (prefix) name = prefix + '*';
+        else if (/[a-f0-9]{16,}|\d{8,}|[A-Za-z0-9]{32,}/i.test(name)) return;
+        const key = source + ':' + name;
+        if (timings.size >= 40 || timings.get(key) === seconds) return;
+        timings.set(key, seconds);
+        lifetimes.push({name, seconds, source});
+        timer ??= setTimeout(flush, 350);
+    }
+    try {
+        const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+        if (descriptor?.set && !Object.hasOwn(document, 'cookie')) {
+            Object.defineProperty(document, 'cookie', {
+                ...descriptor,
+                set(raw) {
+                    descriptor.set.call(this, raw);
+                    if (typeof raw !== 'string') return;
+                    const parts = raw.split(';');
+                    const name = parts.shift().split('=', 1)[0].trim();
+                    let age, expires = -1;
+                    for (const part of parts) {
+                        const field = part.trim();
+                        if (/^max-age\s*=\s*-?\d+$/i.test(field)) age = Math.max(0, Number(field.split('=')[1]));
+                        if (/^expires\s*=/i.test(field)) expires = Math.max(0, Math.ceil((Date.parse(field.slice(field.indexOf('=') + 1)) - Date.now()) / 1000));
+                    }
+                    observe(name, age ?? expires, 'js');
+                }
+            });
+        }
+        window.cookieStore?.addEventListener('change', event => {
+            for (const {name, expires} of event.changed) {
+                if (expires !== undefined) observe(name, expires === null ? -1 : Math.max(0, Math.ceil((expires - Date.now()) / 1000)), 'store');
+            }
+        });
+    } catch { /* Restricted browser context. Network protection remains independent. */ }
+
     window.fetch = function (resource, options) {
         if (denied(resource)) return Promise.reject(new TypeError('Küsten Consent: Dienst gesperrt'));
         return nativeFetch(resource, options);

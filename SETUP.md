@@ -2,10 +2,23 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.13.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.0.0/kuesten-consent-1.0.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
+
+### Katalog und Cookie-Laufzeiten
+
+Öffne **Einstellungen → Küsten Consent → Katalog & Laufzeiten**. Suche nach Domain, Cookie-Name oder Dienst. Der Bereich „Automatische Erkennung“ enthält die technischen Profile. Die separate Referenztabelle enthält auch Speicherschlüssel, Beispiele und mehrdeutige Zuordnungen. Vergleiche deshalb Anbieter und Domain mit dem tatsächlichen Einsatz.
+
+- **HTTP** wertet sichtbare Set-Cookie-Header der WordPress-Antwort aus, auch bei HttpOnly. Max-Age hat Vorrang vor Expires. Blockierte Vorgaben werden getrennt angezeigt. Löschungen erzeugen keine neue Laufzeit.
+- **JavaScript** beobachtet Zuweisungen an document.cookie ab Start des Laufzeitskripts. Die Browser-Quelle übernimmt bei verfügbaren Cookie-Store-Änderungsereignissen die Restlaufzeit. Ein Schreibversuch beweist keine Speicherung. Eine Sitzung hat kein festes Enddatum.
+- **Chromium** ergänzt beim optionalen aktualisierten Worker die Restlaufzeiten aus seinem frischen Testprofil einschließlich dort sichtbarer Frame-Cookies. Er prüft höchstens 40 Kombinationen aus Domain und Cookie-Name pro Bericht. Der normale lokale Betrieb benötigt diesen Worker nicht.
+- Bereits vorhandene Cookies ohne erneuten Schreibvorgang, fremde Frames, Browsergrenzen, frühzeitige Löschung und Erneuerung können das Ergebnis beeinflussen. Eine Messung belegt weder die gesamte Lebensdauer noch die serverseitige Aufbewahrung.
+
+Die Messung speichert Name oder Muster, Quelle, Sekunden oder Sitzungskennung als Zahlenwert −1 und Zeitpunkt, beim Worker zusätzlich die Cookie-Domain. Cookie-Werte und Pfade sind nicht Teil des Laufzeitberichts. Namen können personenbezogene Bestandteile enthalten. Bekannte Präfixe werden nach Möglichkeit zusammengefasst. Das Plugin führt je Quelle bis zu 60 letzte Einträge, bereinigt nach 30 Tagen im täglichen Cron und berücksichtigt die Einträge beim Analyseexport und Zurücksetzen. Unveränderte Werte werden höchstens stündlich aktualisiert. Browserberichte sind unbestätigt und ändern weder Freigaben noch veröffentlichte Speicherdauern.
+
+Prüfe unter **Dienste & Einstellungen** die beobachteten Laufzeiten neben den Angaben des Dienstes. Ergänze fehlende Dauerangaben für die konkrete Konfiguration. 55 der 60 zusätzlichen Profile bleiben bis dahin gesperrt. Namensbestandteile wie „metrics“ und mögliche Messpfade sind Hinweise. Ein Entwurf für einen unbekannten Anbieter muss vor dem Speichern geprüft und vervollständigt werden.
 
 ### Automatische Dienstbewertung
 

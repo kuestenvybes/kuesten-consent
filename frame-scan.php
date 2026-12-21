@@ -54,6 +54,7 @@ function frame_scan_request(): void {
         $matches = match_url('https://' . $pair[1] . '/', $unknown);
         $targets[$pair[1]] = array_key_first($matches) ?? '';
     }
+    if ($worker && is_array($report['lifetimes'] ?? null)) save_lifetimes($report['lifetimes'], 'scanner');
     update_option('kvc_frame_scan', [
         'source' => $desktop ? 'Browser-Erweiterung' : 'Chromium-Worker',
         'time' => time(), 'pages' => $report['pages'], 'failed' => $report['failed'],

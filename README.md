@@ -2,7 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 0.13.0 für Webhosting
+## Version 1.0.0 für Webhosting
+
+Unter **Katalog & Laufzeiten** stehen 76 Dienstprofile mit Erkennungsregeln und 2.301 lokale Referenzeinträge aus der [Open Cookie Database](https://github.com/jkwakman/Open-Cookie-Database) zur Verfügung. Referenzen lösen keine Sperren aus. Unbekannte Anbieter erhalten im Bereich **Dienste & Einstellungen** eine begründete Prüfpriorität und bei passenden Signalen einen Kategorievorschlag. Die Auswertung erfordert keinen externen Dienst.
 
 Der Consent Manager legt erkannte Katalogdienste mit Anbieter, Empfänger, Kategorie, Zweck, Datenschutzlink, Angaben zur Speicherdauer und passenden technischen Regeln an. **Dienste & Einstellungen → Aktive Dienste** zeigt die Quelle und den Zeitpunkt des letzten Signals. Die Angaben sind editierbare Vorlagen. Dienste mit fehlender Dauer wie ein noch unkonfigurierter Tag-Manager-Container bleiben gesperrt. Manuell eingerichtete eigene Dienste bleiben erhalten.
 
@@ -12,7 +14,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.13.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.0.0/kuesten-consent-1.0.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 
@@ -119,3 +121,10 @@ Die Angaben im Katalog beziehen sich auf typische Browser-Speichertechniken. Die
 - [Gravatar-Bildabruf](https://docs.gravatar.com/sdk/images/) und [Automattic Datenschutz](https://automattic.com/privacy/)
 - [WordPress.org Datenschutz](https://wordpress.org/about/privacy/) und [Emoji-Ressourcen](https://lists.wordpress.org/pipermail/wp-meta/2025-May/061397.html)
 - [Instagram Datenschutz](https://privacycenter.instagram.com/policy/)
+
+
+## Datengrundlage für 1.0.0
+
+Für die Standard-Webanalyse wurden die Anbieterhinweise von [Plausible](https://plausible.io/data-policy), [Fathom](https://usefathom.com/features), [Simple Analytics](https://www.simpleanalytics.com/gdpr-compliance) und [Umami](https://umami.is/) berücksichtigt. Die [Cookie-Übersicht von HubSpot](https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser) liefert die Vorgaben für das Tracking-Profil. Anbieterangaben können von Referenzdaten und lokalen Messungen abweichen.
+
+Der lokale Auszug in data/cookies.json ist separat unter Apache 2.0 lizenziert. Herkunft, Revision und Änderungen stehen in [data/NOTICE.txt](data/NOTICE.txt). Mit dem dort genannten CSV-Stand lässt er sich über `python3 tools/cookies.py open-cookie-database.csv` im Repository neu erstellen. Auf dem Webhosting ist dafür kein Python erforderlich.

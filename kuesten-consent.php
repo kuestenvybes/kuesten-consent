@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 0.13.0
+ * Version: 1.0.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -13,7 +13,10 @@ namespace Kueste\Consent;
 
 defined('ABSPATH') || exit;
 
+require_once __DIR__ . '/profiles.php';
 require_once __DIR__ . '/catalog.php';
+require_once __DIR__ . '/lifetimes.php';
+require_once __DIR__ . '/directory.php';
 require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/html.php';
 require_once __DIR__ . '/interface.php';
@@ -34,7 +37,7 @@ require_once __DIR__ . '/background.php';
 require_once __DIR__ . '/cloud.php';
 register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\stop_analysis');
 
-const VERSION = '0.13.0';
+const VERSION = '1.0.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -129,12 +132,19 @@ function filter_link_headers(array &$unknown): array {
 function filter_cookies(array &$cookies, bool $expire = true): array {
     $headers = [];
     $seen = [];
+    $timings = [];
     $modified = false;
     foreach (headers_list() as $header) {
         if (!preg_match('/^Set-Cookie:\s*([^=;\s]+)=/i', $header, $match)) {
             continue;
         }
+        $seconds = header_seconds($header, time());
+        if ($seconds === 0) {
+            $headers[] = $header;
+            continue;
+        }
         $id = cookie_service($match[1], services());
+        $timings[] = ['name' => $match[1], 'seconds' => $seconds, 'source' => $id && !allowed($id) ? 'blocked' : 'header'];
         if (!protected_cookie($match[1]) && preg_match('/^[a-zA-Z0-9_.-]{1,80}$/D', $match[1])) {
             $cookies[$match[1]] = $id ?? '';
         }
@@ -147,6 +157,7 @@ function filter_cookies(array &$cookies, bool $expire = true): array {
         }
         $headers[] = $header;
     }
+    save_lifetimes($timings, 'server');
     if ($modified) {
         header_remove('Set-Cookie');
         foreach ($headers as $header) {

@@ -1,0 +1,5 @@
+cookies.json is a modified extract of the Open Cookie Database (jkwakman and contributors).
+https://github.com/jkwakman/Open-Cookie-Database/tree/f4c74cb948703ec7392f541c75812b6ed97a3512
+Apache License 2.0, see LICENSE-Open-Cookie-Database.txt.
+Küstenvybes omitted identifiers, descriptions and portal links, normalized domains
+and whitespace and converted the selected fields to JSON for local reference only.

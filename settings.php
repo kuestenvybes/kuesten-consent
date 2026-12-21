@@ -14,7 +14,7 @@ function services(): array {
     $defaults = catalog();
     $manual = array_diff_key(settings()['custom'], $defaults);
     // Keep an existing explicit host rule authoritative on upgrade.
-    foreach (['gravatar-images', 'instagram-media', 'wordpress-emoji'] as $id) {
+    foreach (array_merge(['gravatar-images', 'instagram-media', 'wordpress-emoji'], array_keys(extra_profiles())) as $id) {
         if (isset(settings()['custom'][$id])) continue;
         foreach ($manual as $rule) {
             foreach ($rule['hosts'] as $pattern) {
@@ -163,10 +163,14 @@ function settings_page(): void {
         return;
     }
     $tab = sanitize_key($_GET['tab'] ?? 'health');
-    if (!in_array($tab, ['health', 'services', 'history', 'register'], true)) {
+    if (!in_array($tab, ['health', 'services', 'history', 'catalog', 'register'], true)) {
         $tab = 'health';
     }
     admin_header($tab);
+    if ($tab === 'catalog') {
+        directory_page();
+        return;
+    }
     if ($tab === 'register') {
         register_page();
         return;
@@ -179,6 +183,14 @@ function settings_page(): void {
     $hints = plugin_hints(services()) + (get_option('kvc_history', [])[0]['services'] ?? []);
     $configured = settings()['custom'];
     $detected = active_services($inventory['services'] ?? []);
+    $observations = [];
+    foreach (recent_lifetimes() as $item) {
+        if ($item['source'] === 'scanner') continue;
+        $owner = cookie_service($item['name'], services());
+        if (!$owner) continue;
+        $source = ['header' => 'HTTP', 'blocked' => 'HTTP blockiert', 'js' => 'JavaScript', 'store' => 'Restlaufzeit'][$item['source']];
+        $observations[$owner][] = $item['name'] . ' (' . $source . ') ' . duration_label($item['seconds']);
+    }
     $editable = array_intersect_key(services(), array_intersect_key($detected + $configured + $hints, catalog()));
     $rows = [];
     foreach (array_diff_key($configured, catalog()) as $id => $service) {
@@ -235,6 +247,9 @@ function settings_page(): void {
                             </tr>
                         <?php endforeach; ?>
                     </table>
+                    <?php if (!empty($observations[$id])) : ?>
+                        <p><strong>Beobachtete Laufzeiten</strong> · <?php echo esc_html(implode(' · ', $observations[$id])); ?></p>
+                    <?php endif; ?>
                     <?php if ($id === 'google-tag-manager') : ?>
                         <p>Trage die tatsächlichen Zwecke, Empfänger und Laufzeiten der Container-Tags ein. Konfiguriere im Container für jedes Tag die passende Einwilligung.</p>
                     <?php endif; ?>
@@ -309,6 +324,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     check_admin_referer('kvc_reset_inventory');
     delete_option('kvc_inventory');
     delete_option('kvc_host_activity');
+    delete_option('kvc_lifetimes');
     delete_option('kvc_public_check');
     foreach (channels() as $channel => $label) {
         delete_option('kvc_' . $channel);

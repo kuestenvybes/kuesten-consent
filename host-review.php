@@ -50,6 +50,8 @@ function known_integration(string $host): string {
 function render_host_review(array $hosts, array $inventory): void {
     $labels = [];
     $activity = recent_host_activity();
+    $candidates = get_option('kvc_candidates', []);
+    $frames = get_option('kvc_frames', []);
     foreach (array_keys($inventory['hosts'] ?? []) as $host) {
         $labels[$host][] = 'Inhalt oder Quelltext';
     }
@@ -68,14 +70,16 @@ function render_host_review(array $hosts, array $inventory): void {
         <table class="widefat striped">
             <thead><tr><th>Host und Fundquelle</th><th>Einordnung</th><th>Aktion</th></tr></thead>
             <tbody>
-            <?php foreach (array_keys($hosts) as $host) : ?>
+            <?php foreach (array_keys($hosts) as $host) :
+                $assessment = assess_host((string) $host, $activity[$host] ?? [], isset($candidates[$host]), isset($frames[$host])); ?>
                 <tr>
                     <td><?php if (known_integration((string) $host)) : ?><strong><?php echo esc_html(known_integration((string) $host)); ?></strong><br><?php endif; ?><code><?php echo esc_html($host); ?></code><p><?php echo esc_html(implode(' · ', $labels[$host] ?? [])); ?></p></td>
                     <td><strong><?php echo esc_html(review_status((string) $host, $activity[$host] ?? [])); ?></strong>
+                        <p><?php echo esc_html($assessment['summary']); ?></p>
                         <p><?php echo esc_html(host_hint((string) $host)); ?></p>
                         <?php if (!empty($activity[$host])) : ?><p><?php echo esc_html(wp_date('d.m.Y H:i', max($activity[$host]))); ?></p><?php endif; ?>
                     </td>
-                    <td><button type="button" class="button-link" data-kvc-host="<?php echo esc_attr($host); ?>">Als Dienst einrichten</button></td>
+                    <td><button type="button" class="button-link" data-kvc-draft="<?php echo esc_attr(wp_json_encode($assessment['draft'])); ?>" data-kvc-host="<?php echo esc_attr($host); ?>">Als Dienst einrichten</button></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

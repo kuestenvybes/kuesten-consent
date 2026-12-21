@@ -36,6 +36,7 @@ function httpUrl(value) {
 async function scan() {
     const urls = await exchange({targets: '1'});
     const pairs = new Map();
+    const lifetimes = new Map();
     const report = {pages: 0, failed: 0, limited: urls.length >= 100};
     const browser = await chromium.launch({
         executablePath: process.env.KVC_CHROME, chromiumSandbox: true,
@@ -97,6 +98,15 @@ async function scan() {
                     await frame.scrollIntoViewIfNeeded({timeout: 750}).catch(() => {});
                 }
                 await page.waitForTimeout(3000);
+                // Fresh, anonymous context. Include HttpOnly and frame cookies but never send values or paths.
+                for (const {domain, name, expires} of await context.cookies()) {
+                    const host = domain.replace(/^\./, '');
+                    if (!/^[a-z0-9.-]{1,253}$/.test(host) || !/^[a-zA-Z0-9_.-]{1,80}$/.test(name) ||
+                        /^(wp_|wordpress_|wp-|woocommerce_|kvc_choice_)/i.test(name) ||
+                        /[a-f0-9]{16,}|\d{8,}|[A-Za-z0-9]{32,}/i.test(name)) continue;
+                    const seconds = expires === -1 ? -1 : Math.max(0, Math.ceil(expires - Date.now() / 1000));
+                    if (seconds && lifetimes.size < 40) lifetimes.set(host + ':' + name, {host, name, seconds, source: 'scanner'});
+                }
                 report.pages++;
             } catch {
                 report.failed++;
@@ -107,6 +117,7 @@ async function scan() {
     } finally {
         await browser.close();
     }
+    report.lifetimes = [...lifetimes.values()];
     report.pairs = [...pairs.values()];
     await exchange({report: JSON.stringify(report)});
     console.log(new Date().toISOString(), report.pages, 'Seiten,', report.failed, 'Fehler,', pairs.size, 'Frame-Verbindungen');

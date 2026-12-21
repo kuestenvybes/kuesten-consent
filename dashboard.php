@@ -58,7 +58,7 @@ function checks(): array {
 }
 
 function admin_header(string $tab): void {
-    $tabs = ['health' => 'Healthcheck', 'services' => 'Dienste & Einstellungen', 'history' => 'Verlauf', 'register' => 'Einwilligungsregister'];
+    $tabs = ['health' => 'Healthcheck', 'services' => 'Dienste & Einstellungen', 'catalog' => 'Katalog & Laufzeiten', 'history' => 'Verlauf', 'register' => 'Einwilligungsregister'];
     ?>
     <div class="wrap kvc-admin">
         <h1>Küsten Consent</h1>

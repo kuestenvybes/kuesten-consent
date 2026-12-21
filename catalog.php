@@ -4,6 +4,8 @@ namespace Kueste\Consent;
 defined('ABSPATH') || exit;
 
 function catalog(): array {
+    static $cache;
+    if (isset($cache)) return $cache;
     $services = [
         'google-analytics' => ['Google Analytics', 'Statistik', 'Google Ireland Limited', 'https://policies.google.com/privacy', 'Reichweitenmessung', ['google-analytics.com', 'analytics.google.com', 'googletagmanager.com/gtag/js'], ['google-analytics-for-wordpress/', 'google-analytics-dashboard-for-wp/'], '~\bgtag\s*\(|\bGoogleAnalyticsObject\b|\bga\s*\(\s*[\x27"](?:create|send)[\x27"]~i', ['_ga', '_ga_*', '_gid', '_gat', '_gat_*']],
         'google-tag-manager' => ['Google Tag Manager', 'Marketing', 'Google Ireland Limited', 'https://policies.google.com/privacy', 'Laden der im Container konfigurierten Tags', ['googletagmanager.com/gtm.js', 'googletagmanager.com/ns.html'], ['duracelltomi-google-tag-manager/'], '~googletagmanager\.com/(?:gtm\.js|ns\.html)|\bGTM-[A-Z0-9]+\b~i', []],
@@ -47,7 +49,7 @@ function catalog(): array {
             ['essential' => false, 'duration' => $storage[$id] ?? '', 'recipients' => $provider];
     }
     $catalog['gravatar-images']['recipients'] = 'Aut O’Mattic A8C Ireland Ltd. und Automattic Inc.';
-    return $catalog;
+    return $cache = $catalog + extra_profiles();
 }
 
 function plugin_hints(array $services): array {
