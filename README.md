@@ -2,15 +2,15 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 0.9.0 für Webhosting
+## Version 0.10.0 für Webhosting
 
-Nach der Inhaltsanalyse bietet der Healthcheck zwei zusätzliche Laufzeittests ohne Installation auf dem Webserver. Der Browser-Test beobachtet dynamische HTTPS-Ressourcen in einer isolierten Kopie eines freigegebenen Frames. Der zehnminütige cURL-Test erfasst geeignete direkte Aufrufe über PHP-Namespaces und erhaltene globale Handles mit HTTP-Antwort. Beide Tests werden im Backend bewusst gestartet. [Einrichtung und Grenzen](SETUP.md)
+Die tägliche Inhaltsanalyse und die Prüfung erhaltener globaler cURL-Handles laufen automatisch. Unter **Einstellungen → Küsten Consent → Healthcheck → Hintergrundanalyse** lassen sich die dynamische Frame-Prüfung für das eigene Administratorkonto und die erweiterte Namespace-Prüfung für die Website einmalig aktivieren. Danach sind keine manuellen Teststarts erforderlich. Die dynamische Prüfung benötigt ein geöffnetes, unterstütztes WordPress-Backend. [Einrichtung und Grenzen](SETUP.md)
 
 Der Inhalts-Scan liest öffentliche Frame-Dokumente ohne Browser-Erweiterung. Der PHP-Scanner zeigt direkte cURL-Aufrufstellen in unveränderten Plugins und Themes. Laufzeitberichte der WordPress-HTTP-API und statische Hinweise sind getrennt ausgewiesen.
 
 Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.9.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.10.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 

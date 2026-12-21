@@ -2,10 +2,19 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.9.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
-2. Unter **Einstellungen → Küsten Consent** die Analyse starten. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.10.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
+
+### Hintergrundanalyse einmalig einrichten
+
+Unter **Einstellungen → Küsten Consent → Healthcheck → Hintergrundanalyse** die gewünschten Optionen auswählen und **Automatik speichern** anklicken. Die Einzeltests darunter bleiben optional.
+
+- **Frame-Kopien** werden mit deiner persönlichen Freigabe auf normalen WordPress-Adminseiten in einem kompatiblen Browser ausgeführt. Die Freigabe gilt für alle im Plugin freigegebenen Frame-Hosts einschließlich späterer Ergänzungen. Das Plugin speichert dafür die WordPress-Benutzer-ID. Bei diesem Lauf kann der Anbieter die IP-Adresse des Admin-Browsers sehen. Die Prüfung wird auf Besucherseiten nicht geladen.
+- Ein offener Backend-Tab prüft fällige Kopien nacheinander. Ohne geeigneten Tab warten sie bis zum nächsten Backend-Aufruf. Nach Erfolg ist dieselbe Kopie frühestens nach 24 Stunden erneut fällig. Eine abgebrochene Prüfung wird nach fünf Minuten, ein gemeldeter Fehler nach einer Stunde erneut versucht. Die Warteschlange wird zwischen Tabs geteilt. Für lange Sitzungen nach Ablauf der WordPress-Anmeldung oder des Sicherheitscodes die Seite erneut öffnen.
+- **Globale Handles** sind standardmäßig aktiviert. **Globale Handles und erkannte Namespaces** ergänzt die automatische Registrierung von bis zu 40 erkannten Funktionen aus der Quellcodeanalyse pro WordPress-Anfrage ab init, auch bei Cronjobs. Nur tatsächlich ausgeführte Codepfade liefern Laufzeitbefunde. Vorab auf einer Testseite prüfen. Bei Konflikten deaktiviert die Konstante `KVC_DISABLE_PROBES` mit dem Wert `true` in wp-config.php die Namespace-Prüfung. Bei aktivem nativem Beobachter oder OpenTelemetry entfällt die automatische Umleitung.
+- Mit **Automatik aus** entfallen automatische Namespace- und Handle-Prüfungen. Die bisherigen WordPress-HTTP-Hooks, optionale native Beobachter und ausdrücklich gestartete Einzeltests arbeiten unabhängig davon. Die Frame-Freigabe lässt sich durch Entfernen des Häkchens widerrufen.
 
 ### Isolierte Frames ohne Erweiterung
 
@@ -13,7 +22,7 @@ Die manuelle und tägliche Inhaltsanalyse prüft iframe-Tags mit src oder data-s
 
 Der Scan ruft höchstens 30 verschiedene Dokumente pro Durchlauf ab, jeweils mit fünf Sekunden Timeout und maximal 512 KiB. Er übermittelt keine Besucher-Cookies, entfernt URL-Parameter und folgt keinen Weiterleitungen. Parameterabhängige Inhalte können daher fehlen. Er speichert bis zu 100 Hostpaare aus HTML-Verweisen, ohne referenzierte Ressourcen nachzuladen. Diese Hinweise belegen keine tatsächliche Verbindung oder Cookie-Nutzung. JavaScript und dynamisch erzeugte Frames sind durch diese Analyse nicht abgedeckt. Für Laufzeitprüfungen stehen der integrierte Browser-Test, der Chromium-Worker und die Browser-Erweiterung zur Verfügung.
 
-### Browser-Test ohne Installation
+### Optionaler Browser-Einzeltest ohne Installation
 
 1. Im Healthcheck unter **Isolierte Frames und Netzwerkverkehr** nach dem Inhalts-Scan eine vertrauenswürdige Einbettung anhand von Host, Beitrag und Position auswählen.
 2. In einem HTTPS-Adminbereich mit einem Browser, der [credentialless-Frames](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/IFrame_credentialless) unterstützt, **Browser-Test starten** wählen. Das Fenster acht Sekunden offen lassen.
@@ -32,7 +41,7 @@ Der Healthcheck muss geöffnet bleiben. Der Scan besucht die Startseite und bis 
 
 Die Ressourcenliste ist eine Momentaufnahme. Gesperrte Frames, bereits entfernte Dokumente, sehr spät geladene Inhalte, vom Browser verborgene Anfragen und eingeschränkte Website-Rechte können zu Lücken führen. Der Scan besucht echte Seiten, einschließlich ihrer freigegebenen Dienste. Für eine Prüfung vor und nach Einwilligung den Scan mit der jeweiligen Testauswahl wiederholen.
 
-### Direkte PHP-cURL-Aufrufe auf Webhosting
+### Optionaler Einzeltest direkter PHP-cURL-Aufrufe
 
 1. Inhaltsanalyse erneut ausführen. Im Healthcheck unter **Direkte Aufrufe testen** eine erkannte Funktion auswählen oder **Nur globale Handles** beibehalten.
 2. **10-Minuten-Test starten** und in derselben angemeldeten Admin-Sitzung die relevante Funktion des Fremdplugins auslösen. Anschließend den Healthcheck erneut öffnen und den Test beenden. Die Anzeige sammelt Ziele mehrerer Tests bis zum Leeren des Erkennungsprotokolls.

@@ -92,15 +92,35 @@ function active_probe(): array {
 
 add_action('init', static function (): void {
     $session = active_probe();
-    if (!$session) {
+    $mode = background_mode();
+    if ((!$session && $mode === 'off') || !function_exists('curl_getinfo')) {
         return;
     }
-    $key = $session['key'];
-    $candidate = probe_candidates()[$key] ?? null;
-    if ($key !== 'handles' && (!$candidate || !install_probe(...$candidate))) {
-        add_action('kvc_probe_status', static function (): void {
-            echo '<p>Die gewählte Funktion ist nicht verfügbar oder bereits belegt. Nur globale Handles werden geprüft.</p>';
-        });
+    $key = $session['key'] ?? 'handles';
+    if (defined('KVC_DISABLE_PROBES') && KVC_DISABLE_PROBES) {
+        $key = 'handles';
+        $mode = 'handles';
+    }
+    $auto = $mode === 'all' && !curl_observer();
+    if ($auto || $key !== 'handles') {
+        $candidates = probe_candidates();
+        if ($key !== 'handles') {
+            if (!isset($candidates[$key]) || !install_probe(...$candidates[$key])) {
+                add_action('kvc_probe_status', static function (): void {
+                    echo '<p>Die gewählte Funktion ist nicht verfügbar oder bereits belegt.</p>';
+                });
+            }
+            unset($candidates[$key]);
+        }
+        if ($auto) {
+            $installed = 0;
+            foreach (array_slice($candidates, 0, 40) as $candidate) {
+                if (install_probe(...$candidate)) {
+                    ++$installed;
+                }
+            }
+            add_filter('kvc_installed_probes', static fn() => $installed);
+        }
     }
     // A surviving global handle can expose an HTTP response even for fully qualified calls.
     add_action('shutdown', static function (): void {
@@ -153,7 +173,7 @@ function render_curl_test(): void {
             </select>
             <button class="button">10-Minuten-Test starten</button>
         <?php endif; ?>
-        <p>Bisher erfasste Ziele aus allen Testläufen</p>
+        <p>Bisher erfasste Ziele aus Automatik und Einzeltests</p>
         <?php foreach (['probe' => 'Namespace-Aufrufe', 'retained' => 'Globale Handles mit Antwort'] as $channel => $label) : ?>
             <p><?php echo esc_html($label . ' · ' . (implode(', ', array_keys(get_option('kvc_' . $channel, []))) ?: 'Noch keine Ziele erfasst')); ?></p>
         <?php endforeach; ?>
@@ -194,6 +214,21 @@ add_action('wp_ajax_kvc_replay', static function (): void {
     }
     $key = $_POST['key'] ?? '';
     $documents = get_option('kvc_frame_html', [])['documents'] ?? [];
+    $token = $_POST['token'] ?? '';
+    if (!is_string($token)) {
+        wp_send_json_error(null, 400);
+    }
+    if (isset($_POST['next'])) {
+        if (!replay_allowed() || isset($_POST['hosts']) || isset($_POST['failed'])) {
+            wp_send_json_error(null, 403);
+        }
+        $lease = claim_replay($documents);
+        if (!$lease) {
+            wp_send_json_success(null);
+        }
+        $key = $lease['key'];
+        $token = $lease['token'];
+    }
     if (!is_string($key) || !isset($documents[$key])) {
         wp_send_json_error(null, 400);
     }
@@ -201,12 +236,24 @@ add_action('wp_ajax_kvc_replay', static function (): void {
     if (!current_user_can('read_post', $post) || !in_array($source, frame_domains(), true)) {
         wp_send_json_error(null, 403);
     }
+    if ($token !== '') {
+        $lease = get_option('kvc_replay_lease', []);
+        if (!replay_allowed() || !$lease || $lease['until'] <= time() ||
+            $lease['key'] !== $key || !hash_equals($lease['token'], $token)) {
+            wp_send_json_error(null, 409);
+        }
+    }
+    if (isset($_POST['failed'])) {
+        complete_replay($key, $token, false);
+        wp_send_json_success();
+    }
     if (!isset($_POST['hosts'])) {
         $document = read_embed($key, $post, $index);
         if (!$document || strlen($document[1]) >= 524288 || !preg_match('//u', $document[1])) {
+            complete_replay($key, $token, false);
             wp_send_json_error(null, 422);
         }
-        wp_send_json_success(['url' => $document[0], 'html' => $document[1]]);
+        wp_send_json_success(['key' => $key, 'token' => $token, 'url' => $document[0], 'html' => $document[1]]);
     }
     $raw = wp_unslash($_POST['hosts']);
     $hosts = is_string($raw) && strlen($raw) <= 27000 ? json_decode($raw, true) : null;
@@ -225,5 +272,6 @@ add_action('wp_ajax_kvc_replay', static function (): void {
         'source' => $source, 'time' => time(), 'hosts' => array_keys($targets), 'limited' => count($hosts) >= 100,
     ], false);
     record_channel('replay', $targets);
+    complete_replay($key, $token, true);
     wp_send_json_success();
 });

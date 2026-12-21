@@ -15,6 +15,7 @@ function stop_analysis(): void {
     delete_option('kvc_job');
     delete_option('kvc_lock');
     delete_option('kvc_probe_session');
+    delete_option('kvc_replay_lease');
 }
 
 add_action('init', __NAMESPACE__ . '\\schedule_analysis');
@@ -138,6 +139,7 @@ add_action('admin_post_kvc_export', static function (): void {
     header('Content-Disposition: attachment; filename="kuesten-consent-' . gmdate('Y-m-d') . '.json"');
     echo wp_json_encode([
         'version' => VERSION, 'generated' => gmdate('c'), 'policy' => policy_version(),
+        'replay_runs' => get_option('kvc_replay_runs', []),
         'replay' => get_option('kvc_replay_report', []),
         'frame_html' => get_option('kvc_frame_html', []),
         'local_frames' => get_option('kvc_local_frames', []),

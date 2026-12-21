@@ -65,3 +65,23 @@ if (function_exists('curl_exec')) {
     }
 }
 echo "Runtime probe checks OK\n";
+
+$runs = static fn() => [
+    'recent' => ['next' => time() + DAY_IN_SECONDS],
+    'expired' => ['next' => time() - 1],
+    'retry' => ['next' => time() + 300],
+];
+add_filter('pre_option_kvc_replay_runs', $runs);
+$docs = array_fill_keys(['recent', 'new', 'expired', 'retry'], [1, 0, 'player.vimeo.com']);
+$docs['unapproved'] = [1, 0, 'not-a-domain:443'];
+if (array_keys(\Kueste\Consent\replay_due($docs)) !== ['new', 'expired']) {
+    throw new RuntimeException('Automatic frame queue selected unexpected jobs');
+}
+remove_filter('pre_option_kvc_replay_runs', $runs);
+$lease = static fn() => ['until' => time() + 60];
+add_filter('pre_option_kvc_replay_lease', $lease);
+if (\Kueste\Consent\claim_replay($docs) !== []) {
+    throw new RuntimeException('Duplicate background job during active lease');
+}
+remove_filter('pre_option_kvc_replay_lease', $lease);
+echo "Background queue OK\n";

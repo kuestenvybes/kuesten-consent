@@ -279,6 +279,8 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     }
     delete_option('kvc_sources');
     delete_option('kvc_replay_report');
+    delete_option('kvc_replay_lease');
+    delete_option('kvc_replay_runs');
     delete_option('kvc_probe_session');
     delete_option('kvc_frame_scan');
     delete_option('kvc_frame_html');
