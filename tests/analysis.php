@@ -27,3 +27,41 @@ $fn='curl_multi_exec'; $fn($h); $test->curl_exec(); call_user_func('curl_exec',$
 CODE,'test.php',$t);
 if($t['calls']!==4||!isset($t['hosts']['track.example.test']))throw new Exception(json_encode($t));
 echo "cURL source OK\n";
+
+$sample = ['calls' => 0, 'locations' => [], 'hosts' => [], 'hits' => 0];
+\Kueste\Consent\find_curl_calls(<<<'CODE'
+<?php
+namespace Vendor\Runtime {
+    curl_exec($h);
+    curl_multi_info_read($m);
+}
+namespace Vendor\GlobalCalls {
+    \curl_exec($h);
+    $class->curl_exec($h);
+}
+CODE, 'sample.php', $sample);
+if (($sample['probes'] ?? []) !== ['Vendor\Runtime' => ['curl_exec' => true, 'curl_multi_info_read' => true]]) {
+    throw new RuntimeException('Unexpected namespace selection');
+}
+if (\Kueste\Consent\install_probe('Invalid; Namespace', 'curl_exec') ||
+    \Kueste\Consent\install_probe('Vendor\Runtime', 'other')) {
+    throw new RuntimeException('Invalid probe accepted');
+}
+if (function_exists('curl_exec')) {
+    if (!\Kueste\Consent\install_probe('KvcTest\Fixture', 'curl_exec') ||
+        \Kueste\Consent\install_probe('KvcTest\Fixture', 'curl_exec') ||
+        !\Kueste\Consent\install_probe('KvcTest\Fixture', 'curl_multi_info_read')) {
+        throw new RuntimeException('Probe registration failed');
+    }
+    $handle = curl_init('file://' . ABSPATH . 'wp-includes/version.php');
+    curl_setopt($handle, CURLOPT_RETURNTRANSFER, true);
+    if (\KvcTest\Fixture\curl_exec($handle) !== curl_exec($handle)) {
+        throw new RuntimeException('Unexpected transfer result');
+    }
+    $multi = curl_multi_init();
+    $queued = 0;
+    if (\KvcTest\Fixture\curl_multi_info_read($multi, $queued) !== false) {
+        throw new RuntimeException('Unexpected queue result');
+    }
+}
+echo "Runtime probe checks OK\n";

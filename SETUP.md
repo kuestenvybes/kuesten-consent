@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.8.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.9.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Unter **Einstellungen → Küsten Consent** die Analyse starten. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -11,7 +11,16 @@
 
 Die manuelle und tägliche Inhaltsanalyse prüft iframe-Tags mit src oder data-src in veröffentlichten, ungeschützten Beiträgen sowie typische eigenständige YouTube- und Vimeo-Links. Für YouTube, Vimeo und Google Maps gelten vorgegebene Einbettungspfade. Jeder weitere freigegebene Host erlaubt dem Scanner öffentliche HTTPS-Pfade auf diesem Host. Beim Abruf erhält der Anbieter unter anderem die Server-IP und den angeforderten Pfad. Nur Hosts mit öffentlichen, unkritischen Pfaden eintragen.
 
-Der Scan ruft höchstens 30 verschiedene Dokumente pro Durchlauf ab, jeweils mit fünf Sekunden Timeout und maximal 512 KiB. Er übermittelt keine Besucher-Cookies, entfernt URL-Parameter und folgt keinen Weiterleitungen. Parameterabhängige Inhalte können daher fehlen. Er speichert bis zu 100 Hostpaare aus HTML-Verweisen, ohne referenzierte Ressourcen nachzuladen. Diese Hinweise belegen keine tatsächliche Verbindung oder Cookie-Nutzung. JavaScript und dynamisch erzeugte Frames sind durch diese Analyse nicht abgedeckt. Für Laufzeitprüfungen stehen der Chromium-Worker und die Browser-Erweiterung zur Verfügung.
+Der Scan ruft höchstens 30 verschiedene Dokumente pro Durchlauf ab, jeweils mit fünf Sekunden Timeout und maximal 512 KiB. Er übermittelt keine Besucher-Cookies, entfernt URL-Parameter und folgt keinen Weiterleitungen. Parameterabhängige Inhalte können daher fehlen. Er speichert bis zu 100 Hostpaare aus HTML-Verweisen, ohne referenzierte Ressourcen nachzuladen. Diese Hinweise belegen keine tatsächliche Verbindung oder Cookie-Nutzung. JavaScript und dynamisch erzeugte Frames sind durch diese Analyse nicht abgedeckt. Für Laufzeitprüfungen stehen der integrierte Browser-Test, der Chromium-Worker und die Browser-Erweiterung zur Verfügung.
+
+### Browser-Test ohne Installation
+
+1. Im Healthcheck unter **Isolierte Frames und Netzwerkverkehr** nach dem Inhalts-Scan eine vertrauenswürdige Einbettung anhand von Host, Beitrag und Position auswählen.
+2. In einem HTTPS-Adminbereich mit einem Browser, der [credentialless-Frames](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/IFrame_credentialless) unterstützt, **Browser-Test starten** wählen. Das Fenster acht Sekunden offen lassen.
+3. Der Server prüft die Fundstelle erneut und liefert eine Kopie des HTML an den Browser. Die Kopie führt fremde Skripte in einer Sandbox mit undurchsichtigem Ursprung aus. Dabei können reale HTTPS-Anfragen entstehen. Die Anbieter erhalten unter anderem die IP-Adresse des prüfenden Browsers. Keine vertraulichen oder zustandsändernden Einbettungen testen.
+4. Ein PerformanceObserver meldet bis zu 100 HTTPS-Zielhosts aus dem Testdokument. Die WordPress-Installation speichert Hostnamen und Zeitpunkt des letzten Laufs sowie kumulierte Ziele im Kanal **Frame · Testlauf**.
+
+Diese Messung enthält statische und nachgeladene Ressourcen. Fehlgeschlagene Anfragen können enthalten sein. Der Test reproduziert die Besuchersitzung nur teilweise. Ursprungsprüfungen, Cookies, entfernte URL-Parameter, abweichende Sicherheitsrichtlinien, Benutzerinteraktionen, weitere Unterframes, WebSockets oder späte Aufrufe können zu Abweichungen führen. Ein leerer Bericht belegt keine Trackingfreiheit.
 
 ### Optionaler Browserlauf mit Erweiterung
 
@@ -24,6 +33,14 @@ Der Healthcheck muss geöffnet bleiben. Der Scan besucht die Startseite und bis 
 Die Ressourcenliste ist eine Momentaufnahme. Gesperrte Frames, bereits entfernte Dokumente, sehr spät geladene Inhalte, vom Browser verborgene Anfragen und eingeschränkte Website-Rechte können zu Lücken führen. Der Scan besucht echte Seiten, einschließlich ihrer freigegebenen Dienste. Für eine Prüfung vor und nach Einwilligung den Scan mit der jeweiligen Testauswahl wiederholen.
 
 ### Direkte PHP-cURL-Aufrufe auf Webhosting
+
+1. Inhaltsanalyse erneut ausführen. Im Healthcheck unter **Direkte Aufrufe testen** eine erkannte Funktion auswählen oder **Nur globale Handles** beibehalten.
+2. **10-Minuten-Test starten** und in derselben angemeldeten Admin-Sitzung die relevante Funktion des Fremdplugins auslösen. Anschließend den Healthcheck erneut öffnen und den Test beenden. Die Anzeige sammelt Ziele mehrerer Tests bis zum Leeren des Erkennungsprotokolls.
+3. Im Kanal **cURL · Namespace-Test** erscheinen aufgerufene HTTP(S)-Ziele, einschließlich fehlgeschlagener Versuche. **cURL · erhaltenes Handle** zeigt Ziele mit HTTP-Antwort, deren cURL-Handle beim WordPress-Shutdown direkt als globale Variable vorliegt. Die Herkunft dieser Handles ist nicht eindeutig.
+
+Ab init registriert der Test eine Funktion im gewählten PHP-Namespace für die aktuelle Anfrage. Die Funktion verwendet den originalen PHP-Aufruf und reicht das Ergebnis zurück. Die Implementierung verwendet eval mit festem Funktionskörper und einem auf PHP-Bezeichner beschränkten Namespace. Sie ändert keine Plugindateien. Gleichnamige, später geladene Funktionen können zu Konflikten führen. Zuerst auf einem Testsystem prüfen. Bei Problemen eine neue Sitzung verwenden oder das Ende der zehn Minuten abwarten.
+
+Die [PHP-Namensauflösung](https://www.php.net/manual/de/language.namespaces.fallback.php) hilft bei unqualifiziertem curl_exec und beim Auslesen von curl_multi_info_read. Explizites \curl_exec, importierte Funktionen, Aufrufe außerhalb von Namespaces, bereits gebundene Aufrufstellen, Hintergrundjobs und andere Sitzungen können dem Test entgehen. Globale Handles decken nur einen Teil davon ab. Der Test blockiert keine Übertragungen.
 
 Plugins, die curl_exec außerhalb der WordPress-HTTP-API aufrufen, lösen keine WordPress-Transport-Hooks aus. Eigene Integrationen können den Aufruf durch den mitgelieferten Adapter ersetzen. Er erhält Rückgabewert und Verhalten des PHP-Aufrufs und beobachtet den letzten effektiven Host. Das Beispiel zeigt auch eine vorgelagerte Einwilligungsprüfung für einen optionalen Dienst.
 

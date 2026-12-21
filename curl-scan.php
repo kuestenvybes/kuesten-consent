@@ -16,9 +16,29 @@ function find_curl_calls(string $code, string $relative, array &$result): void {
     $variables = [];
     $aliases = [];
     $found = false;
+    $namespace = '';
+    $depth = 0;
+    $bracket = null;
     foreach ($tokens as $i => $token) {
         $name = strtolower(ltrim($token->text, '\\'));
         $next = $tokens[$i + 1]->text ?? '';
+        if ($token->id === T_NAMESPACE) {
+            $namespace = $next === '{' ? '' : $next;
+            $bracket = ($tokens[$i + 2]->text ?? '') === '{' ? $depth : null;
+        }
+        if ($token->text === '{' || $token->id === T_DOLLAR_OPEN_CURLY_BRACES) {
+            ++$depth;
+        } elseif ($token->text === '}' && --$depth === $bracket) {
+            $namespace = '';
+        }
+        if ($namespace && $token->id === T_STRING && in_array($name, ['curl_exec', 'curl_multi_info_read'], true)
+            && $next === '(' && !in_array($tokens[$i - 1]->id ?? 0, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON], true)) {
+            if (($tokens[$i - 1]->id ?? 0) === T_FUNCTION) {
+                $result['declared'][$namespace][$name] = true;
+            } elseif (count($result['probes'] ?? []) < 60) {
+                $result['probes'][$namespace][$name] = true;
+            }
+        }
         if ($token->text === '{' || $token->text === '}') {
             $variables = [];
         }

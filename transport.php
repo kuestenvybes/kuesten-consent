@@ -206,7 +206,7 @@ function source_hosts(): array {
 }
 
 function channels(): array {
-    return ['browser' => 'Browser', 'server' => 'WordPress HTTP', 'curl' => 'cURL-Laufzeit',
+    return ['probe' => 'cURL · Namespace-Test', 'retained' => 'cURL · erhaltenes Handle', 'replay' => 'Frame · Testlauf', 'browser' => 'Browser', 'server' => 'WordPress HTTP', 'curl' => 'cURL-Laufzeit',
         'wp_curl_attempt' => 'WordPress cURL · gestartet', 'wp_curl' => 'WordPress cURL · Antwort',
         'frame_resources' => 'Frame-HTML', 'frames' => 'Frame', 'nested' => 'Frame-intern', 'candidates' => 'Möglicher Messpfad', 'network' => 'Netzwerkprotokoll'];
 }
@@ -216,9 +216,10 @@ function render_transport(): void {
     ?>
     <section class="kvc-panel">
         <h2>cURL im Webhosting</h2>
+        <?php render_curl_test(); ?>
         <p><?php echo function_exists('curl_exec') ? 'WordPress-cURL-Beobachtung aktiv. Transportstarts und Antworten erscheinen getrennt unter „Externe Verbindungen“.' : 'Die PHP-cURL-Funktion ist nicht verfügbar.'; ?></p>
         <p><?php echo curl_observer() ? (extension_loaded('kvc_curl') ? 'Nativer KVC-Beobachter aktiv · curl_exec und abgeschlossene Multi-Handles über curl_multi_info_read.' : 'OpenTelemetry für curl_exec aktiv.') :
-            'Direkte PHP-Aufrufe außerhalb der WordPress-HTTP-API werden zur Laufzeit erfasst, wenn die Integration den mitgelieferten cURL-Adapter nutzt. Sonst liefert der Quellcode-Scan Hinweise.'; ?></p>
+            'Für weitere Integrationen steht der cURL-Adapter bereit. Die Quellcode-Analyse zeigt auch potenzielle Aufrufe ohne Laufzeitnachweis.'; ?></p>
         <p>Die Analyse berücksichtigt aktive Plugins und Themes. Fundstellen zeigen mögliche Aufrufe, auch in Bibliotheken. Der Scanner prüft Aufrufe im PHP-Code, ohne fremde Plugins zu ändern.</p>
         <?php if (!$sources) : ?><p>Für die erste Auswertung die Analyse starten.</p><?php else : ?>
             <p><?php echo count($sources); ?> Komponenten · <?php echo array_sum(array_column($sources, 'files')); ?> PHP-Dateien ·
@@ -240,7 +241,7 @@ function render_transport(): void {
     </section>
     <section class="kvc-panel" id="kvc-network">
         <h2>Isolierte Frames und Netzwerkverkehr</h2>
-        <?php render_frame_scan(); ?>
+        <?php render_frame_scan(); render_replay(); ?>
         <details><summary>Zusätzliches Netzwerkprotokoll auswerten</summary>
         <p>Die Datei wird nur lokal ausgewertet. Nach deiner Bestätigung werden bis zu 100 externe Hostnamen an diese WordPress-Installation übermittelt. Das Protokoll kann auch Verbindungen der Hauptseite enthalten.</p>
         <input type="file" accept=".har,.json" aria-label="HAR-Datei auswählen">

@@ -111,6 +111,32 @@ function collect_frames(string $content, int $post_id, array &$job): void {
     }
 }
 
+function read_embed(string $key, int $post_id, int $index): ?array {
+    $post = get_post($post_id);
+    $url = null;
+    if ($post && $post->post_status === 'publish' && !$post->post_password && is_post_type_viewable($post->post_type)) {
+        foreach (embedded_documents($post->post_content) as $position => $candidate) {
+            if ($position === $index) {
+                $url = $candidate;
+                break;
+            }
+        }
+    }
+    $response = null;
+    if ($url && hash('sha256', $url) === $key) {
+        $response = wp_safe_remote_get($url, [
+            'timeout' => 5, 'redirection' => 0, 'limit_response_size' => 524288,
+            'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
+            'headers' => ['Accept' => 'text/html'],
+        ]);
+    }
+    if (!$response || is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
+        stripos(wp_remote_retrieve_header($response, 'content-type'), 'text/html') !== 0) {
+        return null;
+    }
+    return [$url, wp_remote_retrieve_body($response)];
+}
+
 function scan_frame_batch(array &$job): bool {
     $job['frames'] ??= [];
     $job['frame_result'] ??= ['checked' => 0, 'failed' => 0, 'pairs' => []];
@@ -119,31 +145,14 @@ function scan_frame_batch(array &$job): bool {
         $key = array_key_first($job['frames']);
         [$post_id, $index] = $job['frames'][$key];
         unset($job['frames'][$key]);
-        $post = get_post($post_id);
-        $url = null;
-        if ($post && $post->post_status === 'publish' && !$post->post_password && is_post_type_viewable($post->post_type)) {
-            foreach (embedded_documents($post->post_content) as $position => $candidate) {
-                if ($position === $index) {
-                    $url = $candidate;
-                    break;
-                }
-            }
-        }
-        $response = null;
-        if ($url && hash('sha256', $url) === $key) {
-            $response = wp_safe_remote_get($url, [
-                'timeout' => 5, 'redirection' => 0, 'limit_response_size' => 524288,
-                'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
-                'headers' => ['Accept' => 'text/html'],
-            ]);
-        }
-        if (!$response || is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
-            stripos(wp_remote_retrieve_header($response, 'content-type'), 'text/html') !== 0) {
+        $document = read_embed($key, $post_id, $index);
+        if (!$document) {
             ++$result['failed'];
         } else {
             ++$result['checked'];
+            [$url, $html] = $document;
             $source = wp_parse_url($url, PHP_URL_HOST);
-            $html = wp_remote_retrieve_body($response);
+            $result['documents'][$key] = [$post_id, $index, $source];
             if (strlen($html) >= 524288) {
                 $job['frame_limit'] = true;
             }

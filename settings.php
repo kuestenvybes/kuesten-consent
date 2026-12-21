@@ -278,6 +278,8 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
         delete_option('kvc_' . $channel);
     }
     delete_option('kvc_sources');
+    delete_option('kvc_replay_report');
+    delete_option('kvc_probe_session');
     delete_option('kvc_frame_scan');
     delete_option('kvc_frame_html');
     delete_option('kvc_local_frames');
