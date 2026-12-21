@@ -7,7 +7,7 @@ $check = static function ($condition, string $message) {
     }
 };
 $token = bin2hex(random_bytes(24));
-$config = ['enabled' => true, 'account' => str_repeat('a', 32), 'limit' => 2,
+$config = ['enabled' => true, 'opt_in' => true, 'account' => str_repeat('a', 32), 'limit' => 2,
     'secret' => \Kueste\Consent\cloud_secret($token)];
 $check(!str_contains($config['secret'], $token), 'Token stored in clear');
 $check(\Kueste\Consent\cloud_token($config['secret']) === $token, 'Secret did not round-trip');

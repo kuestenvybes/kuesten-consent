@@ -4,7 +4,7 @@ namespace Kueste\Consent;
 defined('ABSPATH') || exit;
 
 function cloud_enabled(): bool {
-    return !empty(get_option('kvc_cloud', [])['enabled']);
+    return !empty(get_option('kvc_cloud', [])['enabled']) && !empty(get_option('kvc_cloud', [])['opt_in']);
 }
 
 function cloud_key(): string {
@@ -168,7 +168,7 @@ add_action('admin_post_kvc_cloud_save', static function (): void {
             wp_die('HTTPS, PHP-Sodium, Freigabe, Konto-ID und API-Token prüfen. Die bisherigen Einstellungen bleiben erhalten.', '', ['back_link' => true]);
         }
         update_option('kvc_cloud', [
-            'enabled' => true, 'account' => $account, 'secret' => $token ? cloud_secret($token) : $secret,
+            'enabled' => true, 'opt_in' => true, 'account' => $account, 'secret' => $token ? cloud_secret($token) : $secret,
             'limit' => max(1, min(30, (int) ($_POST['limit'] ?? 10))),
         ], false);
     }
@@ -197,12 +197,15 @@ function render_cloud(): void {
     ?>
     <section class="kvc-panel kvc-cloud" id="kvc-cloud">
         <div class="kvc-check">
-            <div><h2>Dynamische Frames rund um die Uhr</h2>
+            <div><h2>Optionaler externer Browser</h2>
                 <p>WordPress startet über WP-Cron einen isolierten Browser bei Cloudflare. Dein Backend kann geschlossen bleiben.</p>
             </div>
             <span class="<?php echo $enabled && !$late && empty($state['error']) ? 'good' : 'review'; ?>"><?php
                 echo !$enabled ? 'Aus' : ($late || isset($state['error']) ? 'Prüfen' : ($state ? 'Aktiv' : 'Eingeplant')); ?></span>
         </div>
+        <?php if (!empty($config['enabled']) && empty($config['opt_in'])) : ?>
+            <p>Seit Version 0.12 arbeitet die Analyse lokal. Die bisherige Cloud-Verbindung ruht bis zur erneuten Freigabe.</p>
+        <?php endif; ?>
         <?php if ($enabled) : ?>
             <div class="kvc-cloud-stats">
                 <div>Heute · UTC<strong><?php echo cloud_usage() . ' / ' . (int) $config['limit']; ?> Starts</strong></div>
@@ -227,7 +230,7 @@ function render_cloud(): void {
             </details>
         <?php endif; ?>
         <?php if (!$available) : ?><p>Für die sichere Einrichtung sind HTTPS und PHP-Sodium erforderlich.</p><?php endif; ?>
-        <details <?php echo !$enabled || isset($state['error']) ? 'open' : ''; ?>>
+        <details <?php echo $enabled && isset($state['error']) ? 'open' : ''; ?>>
             <summary><?php echo $config ? 'Verbindung verwalten' : 'Cloudflare Browser Run einrichten'; ?></summary>
             <p>Erstelle ein auf dein Konto begrenztes <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener noreferrer">API-Token</a> mit der Berechtigung „Browser Run · Edit“. Die Schnittstelle ist in der Betaphase. <a href="https://developers.cloudflare.com/browser-run/pricing/" target="_blank" rel="noopener noreferrer">Preise und Kontingente</a></p>
             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">

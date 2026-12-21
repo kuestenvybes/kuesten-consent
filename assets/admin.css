@@ -74,3 +74,10 @@
 .kvc-cloud-stats strong { display:block; font-size:18px; color:var(--ink); margin-top:4px; }
 .kvc-cloud summary { font-weight:650; }
 .kvc-cloud .button { margin:6px 6px 0 0; vertical-align:middle; }
+.kvc-review { overflow-x:auto; }
+.kvc-review table { min-width:610px; table-layout:fixed; }
+.kvc-review th:first-child { width:38%; }
+.kvc-review th:last-child { width:18%; }
+.kvc-review td { overflow-wrap:anywhere; vertical-align:middle; }
+.kvc-review td p { margin:5px 0 0; color:#48635e; font-size:12px; }
+.kvc-review .button-link { text-align:left; }

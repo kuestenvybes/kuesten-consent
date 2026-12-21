@@ -169,7 +169,7 @@ function settings_page(): void {
         <section class="kvc-panel"><h2>Ungeprüfte externe Hosts</h2>
         <p>Diese Hosts stammen aus Beobachtungen, Netzwerkprotokollen oder Quellcode-Hinweisen. Prüfe ihren Zweck. Eine Hostregel wirkt auch in der WordPress-HTTP-API. Direkte cURL-Aufrufe müssen an der Quelle gesteuert werden.</p>
         <?php if ($hosts) : ?>
-            <ul><?php foreach (array_keys($hosts) as $host) : ?><li><code><?php echo esc_html($host); ?></code> <button type="button" class="button-link" data-kvc-host="<?php echo esc_attr($host); ?>">Als Dienst einrichten</button></li><?php endforeach; ?></ul>
+            <?php render_host_review($hosts, $inventory); ?>
         <?php else : ?>
             <p>Bisher keine ungeprüften Hosts erfasst.</p>
         <?php endif; ?>

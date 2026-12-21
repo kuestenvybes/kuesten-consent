@@ -206,7 +206,7 @@ function source_hosts(): array {
 }
 
 function channels(): array {
-    return ['cloud_hosts' => 'Frame · Cloudflare', 'probe' => 'cURL · Namespace-Test', 'retained' => 'cURL · erhaltenes Handle', 'replay' => 'Frame · Testlauf', 'browser' => 'Browser', 'server' => 'WordPress HTTP', 'curl' => 'cURL-Laufzeit',
+    return ['script_hints' => 'Frame-JavaScript · Hinweis', 'cloud_hosts' => 'Frame · Cloudflare', 'probe' => 'cURL · Namespace-Test', 'retained' => 'cURL · erhaltenes Handle', 'replay' => 'Frame · Testlauf', 'browser' => 'Browser', 'server' => 'WordPress HTTP', 'curl' => 'cURL-Laufzeit',
         'wp_curl_attempt' => 'WordPress cURL · gestartet', 'wp_curl' => 'WordPress cURL · Antwort',
         'frame_resources' => 'Frame-HTML', 'frames' => 'Frame', 'nested' => 'Frame-intern', 'candidates' => 'Möglicher Messpfad', 'network' => 'Netzwerkprotokoll'];
 }

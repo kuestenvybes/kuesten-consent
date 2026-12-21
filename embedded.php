@@ -162,6 +162,7 @@ function scan_frame_batch(array &$job): bool {
             ++$result['checked'];
             [$url, $html] = $document;
             $source = wp_parse_url($url, PHP_URL_HOST);
+            inspect_frame_scripts($url, $html, $result);
             $result['documents'][$key] = [$post_id, $index, $source];
             if (strlen($html) >= 524288) {
                 $job['frame_limit'] = true;
@@ -188,6 +189,12 @@ function scan_frame_batch(array &$job): bool {
         $targets[$host] = array_key_first(match_url('https://' . $host . '/', $unknown)) ?? '';
     }
     update_option('kvc_frame_resources', $targets, false);
+    $script_hosts = [];
+    foreach ($result['scripts']['pairs'] ?? [] as [, $host]) {
+        $unknown = [];
+        $script_hosts[$host] = array_key_first(match_url('https://' . $host . '/', $unknown)) ?? '';
+    }
+    update_option('kvc_script_hints', $script_hosts, false);
     unset($job['frame_skipped'], $job['frames'], $job['frame_result'], $job['frame_limit']);
     return false;
 }
