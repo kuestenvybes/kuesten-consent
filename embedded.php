@@ -111,7 +111,7 @@ function collect_frames(string $content, int $post_id, array &$job): void {
     }
 }
 
-function read_embed(string $key, int $post_id, int $index): ?array {
+function resolve_embed(string $key, int $post_id, int $index): ?string {
     $post = get_post($post_id);
     $url = null;
     if ($post && $post->post_status === 'publish' && !$post->post_password && is_post_type_viewable($post->post_type)) {
@@ -122,8 +122,13 @@ function read_embed(string $key, int $post_id, int $index): ?array {
             }
         }
     }
+    return $url && hash('sha256', $url) === $key ? $url : null;
+}
+
+function read_embed(string $key, int $post_id, int $index): ?array {
+    $url = resolve_embed($key, $post_id, $index);
     $response = null;
-    if ($url && hash('sha256', $url) === $key) {
+    if ($url) {
         $response = wp_safe_remote_get($url, [
             'timeout' => 5, 'redirection' => 0, 'limit_response_size' => 524288,
             'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
@@ -147,6 +152,11 @@ function scan_frame_batch(array &$job): bool {
         unset($job['frames'][$key]);
         $document = read_embed($key, $post_id, $index);
         if (!$document) {
+            // Some providers deny server-side HTML requests but permit a real browser.
+            $candidate = resolve_embed($key, $post_id, $index);
+            if ($candidate) {
+                $result['browser_only'][$key] = [$post_id, $index, wp_parse_url($candidate, PHP_URL_HOST)];
+            }
             ++$result['failed'];
         } else {
             ++$result['checked'];

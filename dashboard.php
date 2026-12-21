@@ -25,6 +25,15 @@ function checks(): array {
     $recent = $last && time() - $last < 36 * HOUR_IN_SECONDS;
     $scheduled = $next && $next > time() - HOUR_IN_SECONDS && !(defined('DISABLE_WP_CRON') && DISABLE_WP_CRON);
     $legal = settings()['legal'] ?: get_privacy_policy_url();
+    $cloud = [];
+    if (cloud_enabled()) {
+        $tick = wp_next_scheduled('kvc_cloud_tick');
+        $state = get_option('kvc_cloud_state', []);
+        $ok = $tick && $tick > time() - HOUR_IN_SECONDS && !isset($state['error']);
+        $cloud[] = ['Cloud-Browser', $ok, $ok ?
+            ($state ? 'Letzter Lauf am ' . wp_date('d.m.Y H:i', $state['time']) : 'Wartet auf den ersten Lauf.') :
+            'Zeitplan und letzte Meldung unter „Dynamische Frames rund um die Uhr“ prüfen.'];
+    }
     return [
         ['Inhaltsanalyse', $recent && !get_option('kvc_error') && !$job,
             get_option('kvc_error') ? 'Datenbankabfrage fehlgeschlagen. Scan erneut starten.' :
@@ -41,6 +50,7 @@ function checks(): array {
         ['Browser-Anfragen', ...channel_status('browser')],
         ['Server-Anfragen', ...channel_status('server')],
         ['Automatischer Frame-Scan', ...frame_scan_status()],
+        ...$cloud,
         ['Externe Frames', ...(get_option('kvc_frames', []) ? channel_status('frames') : [true, 'Keine externen Frame-Ziele erfasst.'])],
         ['Messpfade ohne Zuordnung', !get_option('kvc_candidates', []), get_option('kvc_candidates', []) ? 'Siehe externe Verbindungen.' : 'Keine auffälligen Pfade erfasst.'],
         ['Verbindung', is_ssl(), is_ssl() ? 'Der aktuelle Aufruf verwendet HTTPS.' : 'Der aktuelle Aufruf verwendet HTTP.'],
@@ -132,7 +142,7 @@ function dashboard(string $tab): void {
                 <?php endforeach;
             endforeach; ?>
         </section>
-        <?php render_automation(); render_transport(); ?>
+        <?php render_cloud(); render_automation(); render_transport(); ?>
         <p>Browserberichte sind technische Hinweise. Der Inhalts-Scan führt kein JavaScript aus. Messpfade sind Hinweise. Die fachliche Zuordnung erfolgt unter Dienste & Einstellungen.</p>
     <?php endif; ?>
     </div>

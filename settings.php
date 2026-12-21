@@ -278,6 +278,8 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
         delete_option('kvc_' . $channel);
     }
     delete_option('kvc_sources');
+    delete_option('kvc_cloud_pairs');
+    delete_option('kvc_cloud_state');
     delete_option('kvc_replay_report');
     delete_option('kvc_replay_lease');
     delete_option('kvc_replay_runs');

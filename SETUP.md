@@ -2,12 +2,23 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.10.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.11.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
 
-### Hintergrundanalyse einmalig einrichten
+### Automatisch bei geschlossenem Backend
+
+1. Im Cloudflare-Konto die Konto-ID kopieren und ein [API-Token](https://dash.cloudflare.com/profile/api-tokens) für genau dieses Konto mit **Browser Run – Edit** anlegen. Die Funktion verwendet die [Browser Run Script API](https://developers.cloudflare.com/browser-run/script/) in der Betaphase. [Kontingente und Kosten prüfen](https://developers.cloudflare.com/browser-run/pricing/).
+2. Im HTTPS-Backend unter **Einstellungen → Küsten Consent → Healthcheck → Dynamische Frames rund um die Uhr** Konto-ID und Token eintragen. Das Plugin verschlüsselt den Token mit PHP-Sodium und einem aus WordPress-Salts abgeleiteten Schlüssel. Nach einem Wechsel dieser Salts den Token erneut speichern. Der Bericht enthält keine Zugangsdaten.
+3. Das Tageslimit von 1 bis 30 Startversuchen festlegen, die Datenübermittlung bestätigen und die Automatik speichern. Die Voreinstellung ist 10 pro UTC-Tag. Auch Fehlversuche zählen. Das Limit begrenzt die Anzahl der Starts, die Abrechnung hängt vom Anbieter ab. Mit **Pausieren** den Cloud-Betrieb aussetzen. **Zugangsdaten entfernen** löscht die lokale Verbindung. Bei Bedarf das Token auch in Cloudflare widerrufen. Beim Löschen des Plugins werden diese Zugangsdaten immer entfernt.
+4. WP-Cron arbeitet bei Seitenaufrufen. Auf wenig besuchten Websites kann ein Cronjob des Webhosters regelmäßig die öffentliche wp-cron.php der eigenen WordPress-Installation aufrufen, falls im Tarif verfügbar. Dafür ist keine zusätzliche Software erforderlich. Der Healthcheck zeigt den Zeitplan, Fehler und das Tagesbudget.
+
+Bei aktiver Cloud-Prüfung pausiert die automatische Prüfung im Admin-Tab. Bei Deaktivierung greift die bisherige persönliche Einstellung. Pro Lauf wird eine öffentliche, weiterhin freigegebene HTTPS-Einbettung aus der Inhaltsanalyse überprüft. Die Cloud-Prüfung kann auch bei fehlgeschlagenem statischem Abruf starten. Zuletzt geprüfte Frames rücken ans Ende der Warteschlange. Erfolgreiche Einbettungen werden nach frühestens 24 Stunden erneut geprüft. Bei Fehlern gibt es Wartezeiten und erneute Versuche. Bei einem zu niedrigen Tageslimit kann ein vollständiger Durchlauf mehrere Tage dauern.
+
+Cloudflare erhält die öffentliche Frame-Adresse mit Pfad ohne Parameter, keine Besucher-Cookies und keine Admin-Anmeldung. Der Browser lädt die Einbettung in einem isolierten Testdokument, führt Skripte aus und kann reale Anfragen an Dritte senden. Nur unkritische öffentliche Pfade zulassen. Der Test beobachtet nach dem DOM-Laden sechs Sekunden lang auch verschachtelte Frames. Pro Lauf werden bis zu 100 HTTP(S)-Zielhosts gemeldet. Die Verbindungsübersicht enthält bis zu 100 zuletzt beobachtete Hostpaare. Eine Anfrage belegt keine erfolgreiche Datenübertragung oder Cookie-Nutzung. Einbettungsverbote, Bot-Schutz, entfernte Parameter, abweichender Kontext, Interaktionen und spätere Anfragen können Ergebnisse verändern.
+
+### Lokale Hintergrundanalyse und cURL
 
 Unter **Einstellungen → Küsten Consent → Healthcheck → Hintergrundanalyse** die gewünschten Optionen auswählen und **Automatik speichern** anklicken. Die Einzeltests darunter bleiben optional.
 

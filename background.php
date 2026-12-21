@@ -8,7 +8,7 @@ function background_mode(): string {
 }
 
 function replay_allowed(): bool {
-    return current_user_can('manage_options') &&
+    return !cloud_enabled() && current_user_can('manage_options') &&
         in_array(get_current_user_id(), (array) get_option('kvc_replay_users', []), true);
 }
 
@@ -19,11 +19,13 @@ function replay_due(array $documents): array {
             unset($documents[$key]);
         }
     }
+    // A small daily budget must also reach frames near the end of the inventory.
+    uksort($documents, static fn($a, $b) => ($runs[$a]['time'] ?? 0) <=> ($runs[$b]['time'] ?? 0));
     return $documents;
 }
 
 // Serialize automatic jobs across tabs and users. Abandoned jobs expire on their own.
-function claim_replay(array $documents): array {
+function claim_replay(array $documents, bool $cloud = false): array {
     $lease = get_option('kvc_replay_lease', []);
     if ($lease && $lease['until'] > time()) {
         return [];
@@ -32,7 +34,7 @@ function claim_replay(array $documents): array {
         delete_option('kvc_replay_lease');
     }
     foreach (replay_due($documents) as $key => [$post]) {
-        if (!current_user_can('read_post', $post)) {
+        if (!$cloud && !current_user_can('read_post', $post)) {
             continue;
         }
         $lease = ['key' => $key, 'token' => wp_generate_uuid4(), 'until' => time() + 90];
@@ -81,17 +83,19 @@ add_action('admin_post_kvc_automation', static function (): void {
     if (in_array($mode, ['off', 'handles', 'all'], true)) {
         update_option('kvc_curl_mode', $mode);
     }
-    $users = array_diff((array) get_option('kvc_replay_users', []), [get_current_user_id()]);
-    if (!empty($_POST['frames'])) {
-        $users[] = get_current_user_id();
+    if (!cloud_enabled()) {
+        $users = array_diff((array) get_option('kvc_replay_users', []), [get_current_user_id()]);
+        if (!empty($_POST['frames'])) {
+            $users[] = get_current_user_id();
+        }
+        update_option('kvc_replay_users', array_values($users), false);
     }
-    update_option('kvc_replay_users', array_values($users), false);
     wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent#kvc-background'));
     exit;
 });
 
 function render_automation(): void {
-    $documents = get_option('kvc_frame_html', [])['documents'] ?? [];
+    $documents = cloud_enabled() ? cloud_documents() : (get_option('kvc_frame_html', [])['documents'] ?? []);
     $runs = array_intersect_key(get_option('kvc_replay_runs', []), $documents);
     $last = $runs ? max(array_column($runs, 'time')) : 0;
     $failed = count(array_filter($runs, static fn($run) => $run['state'] === 'failed' ||
@@ -100,16 +104,20 @@ function render_automation(): void {
     ?>
     <section class="kvc-panel" id="kvc-background">
         <h2>Hintergrundanalyse</h2>
-        <p><?php echo esc_html(sprintf('%d Frame-Kopien · %d in den letzten 24 Stunden geprüft · %d fällig · %d fehlgeschlagen oder unterbrochen',
+        <p><?php echo esc_html(sprintf('%d Einbettungen · %d in den letzten 24 Stunden geprüft · %d fällig · %d fehlgeschlagen oder unterbrochen',
             count($documents), $done, count(replay_due($documents)), $failed)); ?></p>
         <p><?php echo esc_html($last ? 'Letzte Aktivität am ' . wp_date('d.m.Y H:i', $last) : 'Noch kein automatischer Browserlauf.'); ?>
             <span id="kvc-background-status" role="status"></span></p>
         <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
             <?php wp_nonce_field('kvc_automation'); ?>
             <input type="hidden" name="action" value="kvc_automation">
+            <?php if (cloud_enabled()) : ?>
+                <p>Cloudflare übernimmt die Warteschlange. Die automatische Prüfung im Admin-Browser pausiert.</p>
+            <?php else : ?>
             <label><input type="checkbox" name="frames" value="1" <?php checked(replay_allowed()); ?>>
                 Frame-Kopien automatisch in meinem WordPress-Backend prüfen</label>
             <p>Bei geöffnetem Backend lädt dein Browser täglich fällige Kopien aller freigegebenen Frame-Hosts in einer isolierten Sandbox. Fremde Skripte können reale Anfragen auslösen und deine IP-Adresse übermitteln. Nur für vertrauenswürdige Hosts aktivieren. Besucher sind davon ausgenommen.</p>
+            <?php endif; ?>
             <label>cURL für die gesamte Website
                 <select name="mode">
                     <?php foreach (['off' => 'Automatik aus', 'handles' => 'Globale Handles', 'all' => 'Globale Handles und erkannte Namespaces'] as $mode => $label) : ?>

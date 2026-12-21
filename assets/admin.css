@@ -67,3 +67,10 @@
 .kvc-preview svg { width:64%; height:64%; }
 @media(max-width:680px) { .kvc-appearance { grid-template-columns:1fr; } }
 .kvc-preview span[hidden] { display:none; }
+.kvc-cloud > .kvc-check { border:0; padding-top:0; }
+.kvc-cloud h2 { margin-bottom:6px; }
+.kvc-cloud-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; }
+.kvc-cloud-stats div { padding:16px; border-radius:12px; background:#edf7f4; color:#48635e; }
+.kvc-cloud-stats strong { display:block; font-size:18px; color:var(--ink); margin-top:4px; }
+.kvc-cloud summary { font-weight:650; }
+.kvc-cloud .button { margin:6px 6px 0 0; vertical-align:middle; }

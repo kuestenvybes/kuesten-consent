@@ -10,6 +10,7 @@ function schedule_analysis(): void {
 }
 
 function stop_analysis(): void {
+    wp_clear_scheduled_hook('kvc_cloud_tick');
     wp_clear_scheduled_hook('kvc_daily');
     wp_clear_scheduled_hook('kvc_continue');
     delete_option('kvc_job');
@@ -139,6 +140,8 @@ add_action('admin_post_kvc_export', static function (): void {
     header('Content-Disposition: attachment; filename="kuesten-consent-' . gmdate('Y-m-d') . '.json"');
     echo wp_json_encode([
         'version' => VERSION, 'generated' => gmdate('c'), 'policy' => policy_version(),
+        'cloud_pairs' => get_option('kvc_cloud_pairs', []),
+        'cloud_state' => get_option('kvc_cloud_state', []),
         'replay_runs' => get_option('kvc_replay_runs', []),
         'replay' => get_option('kvc_replay_report', []),
         'frame_html' => get_option('kvc_frame_html', []),
