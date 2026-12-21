@@ -138,7 +138,7 @@ function curl_sources(): array {
 
 // Keep absolute paths and source excerpts out of persistent storage.
 function scan_curl_component(string $source): array {
-    $result = ['files' => 0, 'hits' => 0, 'skipped' => 0, 'hosts' => []];
+    $result = ['files' => 0, 'hits' => 0, 'calls' => 0, 'locations' => [], 'skipped' => 0, 'hosts' => []];
     if (!is_readable($source)) {
         $result['skipped']++;
         return $result;
@@ -169,16 +169,8 @@ function scan_curl_component(string $source): array {
             }
             ++$result['files'];
             $bytes += strlen($code);
-            if (!preg_match('~\bcurl_(?:exec|multi_exec|init|setopt(?:_array)?)\s*\(~i', $code)) {
-                continue;
-            }
-            ++$result['hits'];
-            preg_match_all('~(?:curl_init\s*\(|CURLOPT_URL\s*(?:=>|,))\s*["\x27]https?://([a-z0-9.-]{1,253})(?=[:/"\x27?])~i', $code, $matches);
-            foreach ($matches[1] as $host) {
-                if (count($result['hosts']) < 40) {
-                    $result['hosts'][strtolower($host)] = true;
-                }
-            }
+            $relative = is_dir($source) ? substr($file->getPathname(), strlen($source) + 1) : basename($source);
+            find_curl_calls($code, $relative, $result);
         }
     } catch (\RuntimeException $error) {
         ++$result['skipped'];
@@ -216,7 +208,7 @@ function source_hosts(): array {
 function channels(): array {
     return ['browser' => 'Browser', 'server' => 'WordPress HTTP', 'curl' => 'cURL-Laufzeit',
         'wp_curl_attempt' => 'WordPress cURL · gestartet', 'wp_curl' => 'WordPress cURL · Antwort',
-        'frames' => 'Frame', 'nested' => 'Frame-intern', 'candidates' => 'Möglicher Messpfad', 'network' => 'Netzwerkprotokoll'];
+        'frame_resources' => 'Frame-HTML', 'frames' => 'Frame', 'nested' => 'Frame-intern', 'candidates' => 'Möglicher Messpfad', 'network' => 'Netzwerkprotokoll'];
 }
 
 function render_transport(): void {
@@ -227,7 +219,7 @@ function render_transport(): void {
         <p><?php echo function_exists('curl_exec') ? 'WordPress-cURL-Beobachtung aktiv. Transportstarts und Antworten erscheinen getrennt unter „Externe Verbindungen“.' : 'Die PHP-cURL-Funktion ist nicht verfügbar.'; ?></p>
         <p><?php echo curl_observer() ? (extension_loaded('kvc_curl') ? 'Nativer KVC-Beobachter aktiv · curl_exec und abgeschlossene Multi-Handles über curl_multi_info_read.' : 'OpenTelemetry für curl_exec aktiv.') :
             'Direkte PHP-Aufrufe außerhalb der WordPress-HTTP-API werden zur Laufzeit erfasst, wenn die Integration den mitgelieferten cURL-Adapter nutzt. Sonst liefert der Quellcode-Scan Hinweise.'; ?></p>
-        <p>Die Analyse berücksichtigt aktive Plugins und Themes. Fundstellen zeigen mögliche Aufrufe, auch in Bibliotheken und Kommentaren.</p>
+        <p>Die Analyse berücksichtigt aktive Plugins und Themes. Fundstellen zeigen mögliche Aufrufe, auch in Bibliotheken. Der Scanner prüft Aufrufe im PHP-Code, ohne fremde Plugins zu ändern.</p>
         <?php if (!$sources) : ?><p>Für die erste Auswertung die Analyse starten.</p><?php else : ?>
             <p><?php echo count($sources); ?> Komponenten · <?php echo array_sum(array_column($sources, 'files')); ?> PHP-Dateien ·
                 <?php echo array_sum(array_column($sources, 'hits')); ?> Dateien mit Hinweisen</p>
@@ -236,6 +228,11 @@ function render_transport(): void {
                 <div class="kvc-check"><div><strong><?php echo esc_html($name); ?></strong>
                     <p><?php echo (int) $component['hits']; ?> Dateien mit cURL-Hinweisen
                     <?php if ($component['skipped']) : ?> · Teilprüfung, Dateien übersprungen oder Scanlimit erreicht<?php endif; ?></p>
+                    <?php if (!empty($component['locations'])) : ?>
+                        <details><summary><?php echo (int) $component['calls']; ?> direkte Aufrufstellen · bis zu 40 anzeigen</summary>
+                            <?php foreach ($component['locations'] as $location) : ?><p><code><?php echo esc_html($location); ?></code></p><?php endforeach; ?>
+                        </details>
+                    <?php endif; ?>
                     <p><?php echo esc_html(implode(' · ', array_keys($component['hosts']))); ?></p>
                 </div></div>
             <?php endforeach; ?>

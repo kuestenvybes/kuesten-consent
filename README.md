@@ -2,11 +2,13 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 0.7.0 für Webhosting
+## Version 0.8.0 für Webhosting
 
-Das Plugin erfasst cURL-Transportstarts und Antworten der WordPress-HTTP-API auf normalem Webhosting. Beim Seitenbesuch als Administrator beobachtet es außerdem externe Verbindungen in direkt zugänglichen Frames. Für isolierte Drittanbieter-Frames gibt es eine lokale Browser-Erweiterung. Auf dem Webserver genügt die Installation des WordPress-ZIPs mit den oben genannten Voraussetzungen und aktiviertem PHP-cURL.
+Der Inhalts-Scan liest öffentliche Frame-Dokumente ohne Browser-Erweiterung. Der PHP-Scanner zeigt direkte cURL-Aufrufstellen in unveränderten Plugins und Themes. Laufzeitberichte der WordPress-HTTP-API und statische Hinweise sind getrennt ausgewiesen.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.7.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
+
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.8.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 
@@ -28,10 +30,10 @@ Der Serverfilter prüft nach Beginn von init ausgehende WordPress-HTTP-API-Aufru
 
 ## Erweiterte Erkennung
 
-- **Direkte cURL-Aufrufe** werden bei der manuellen und täglichen Inhaltsanalyse als Quellcode-Hinweise in aktiven Plugins und Themes erfasst. Der Scanner zählt PHP-Dateien mit typischen Funktionsaufrufen und extrahiert direkt angegebene HTTP-Hosts aus curl_init und CURLOPT_URL. Er führt den untersuchten Code nicht aus. Zusammengesetzte URLs, Kommentare und ungenutzte Bibliotheken können zu fehlenden oder zusätzlichen Hinweisen führen. Pro Komponente gelten Grenzen von 10.000 Einträgen, 2.500 PHP-Dateien und rund 24 MB. Einzeldateien über 1 MiB und verschachtelte symbolische Links werden übersprungen.
+- **Direkte cURL-Aufrufe** werden bei der manuellen und täglichen Inhaltsanalyse als Quellcode-Hinweise in aktiven Plugins und Themes erfasst. Der Scanner verwendet PHP-Tokenizer und listet bis zu 40 Fundstellen je Komponente mit relativer Datei und Zeile. Er berücksichtigt einfache Funktionsaliase und Variablen sowie erkennbare HTTP-Hosts aus curl_init und CURLOPT_URL. Er führt den untersuchten Code nicht aus. Zusammengesetzte URLs, dynamische Funktionsnamen und ungenutzte Bibliotheken können zu fehlenden oder zusätzlichen Hinweisen führen. Pro Komponente gelten Grenzen von 10.000 Einträgen, 2.500 PHP-Dateien und rund 24 MB. Einzeldateien über 1 MiB und verschachtelte symbolische Links werden übersprungen.
 - **Laufzeitbeobachtung** erfasst den WordPress-cURL-Transport mit Standard-Hooks. Für direkte PHP-Aufrufe gibt es zwei Adapter. Die optionalen PHP-Erweiterungen kvc_curl und OpenTelemetry können direkte Aufrufe automatisch beobachten. Der Healthcheck zeigt den Zustand an. Direkte cURL-Integrationen prüfen die Auswahl vor dem Versand über die PHP-Funktion allowed. [Einrichtung und Grenzen](SETUP.md)
 - **Externe Messserver** werden zusätzlich an charakteristischen Pfaden erkannt. Ein auf eine eigene Domain geleiteter Analytics-Aufruf mit passendem collect-Pfad und G-Messkennung wird Analytics zugeordnet. Uneindeutige Messpfade erscheinen als Hinweise zur Prüfung. Erfasst wird das sichtbare Ziel. Die weitere Übermittlung hinter einem Proxy ist nur dort überprüfbar.
-- **Isolierte Frames** werden im HTML und beim dynamischen Einfügen anhand ihrer Zieladresse erkannt. Die lokale Browser-Erweiterung liest Ressourcen innerhalb der Frames aus und meldet die Hostpaare automatisch. Für geplante Scans steht zusätzlich der Chromium-Worker bereit. Die zusätzliche HAR-Auswertung bleibt optional. [Einrichtung und Grenzen](SETUP.md)
+- **Isolierte Frames** werden im HTML und beim dynamischen Einfügen anhand ihrer Zieladresse erkannt. Der Inhalts-Scan prüft freigegebene HTTPS-Dokumente auf statische Ressourcen. Die optionale lokale Browser-Erweiterung liest Ressourcen innerhalb der Frames aus und meldet die Hostpaare automatisch. Für geplante Scans steht zusätzlich der Chromium-Worker bereit. Die zusätzliche HAR-Auswertung bleibt optional. [Einrichtung und Grenzen](SETUP.md)
 
 ## Healthcheck und Verlauf
 

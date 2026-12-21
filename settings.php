@@ -206,8 +206,12 @@ function settings_page(): void {
                     <?php endif; ?>
                 </details>
             <?php endforeach; ?>
+            <?php appearance_settings(); ?>
             <h2>Website-Einstellungen</h2>
             <table class="form-table">
+                <tr><th scope="row"><label for="kvc-frame-domains">Weitere öffentliche Frame-Hosts</label></th>
+                    <td><textarea id="kvc-frame-domains" class="large-text" name="kvc_frame_domains" rows="3"><?php echo esc_textarea(get_option('kvc_frame_domains', '')); ?></textarea>
+                    <p class="description">Ein Hostname pro Zeile. Nur vertrauenswürdige öffentliche Einbettungen eintragen. Der Server ruft deren HTTPS-Pfade ohne Parameter für die Analyse ab. YouTube, Vimeo und Google Maps sind für typische Einbettungspfade voreingestellt.</p></td></tr>
                 <tr><th scope="row"><label for="kvc-legal">Datenschutzerklärung</label></th>
                     <td><input id="kvc-legal" class="regular-text" type="url" name="kvc_settings[legal]" value="<?php echo esc_attr(settings()['legal']); ?>">
                     <p class="description">Leer lassen, um die WordPress-Datenschutzseite zu verwenden.</p></td></tr>
@@ -256,6 +260,8 @@ function matched_inventory_hosts(array $hosts): array {
 
 add_action('admin_init', static function (): void {
     register_setting('kvc_settings', 'kvc_retention', ['sanitize_callback' => __NAMESPACE__ . '\\validate_retention']);
+    register_setting('kvc_settings', 'kvc_frame_domains', ['sanitize_callback' => __NAMESPACE__ . '\\validate_frame_domains']);
+    register_setting('kvc_settings', 'kvc_icon', ['sanitize_callback' => __NAMESPACE__ . '\\validate_icon']);
     register_setting('kvc_settings', 'kvc_erase', ['sanitize_callback' => 'absint']);
     register_setting('kvc_settings', 'kvc_settings', ['sanitize_callback' => __NAMESPACE__ . '\\validate_settings']);
 });
@@ -273,6 +279,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     }
     delete_option('kvc_sources');
     delete_option('kvc_frame_scan');
+    delete_option('kvc_frame_html');
     delete_option('kvc_local_frames');
     wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent'));
     exit;

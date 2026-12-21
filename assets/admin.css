@@ -59,3 +59,11 @@
 .kvc-admin [hidden] { display:none !important; }
 .kvc-search { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:24px 0; }
 .kvc-admin .kvc-tools a.button { color:var(--accent); }
+.kvc-appearance { display:grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 32%); gap:24px; align-items:center; }
+.kvc-appearance .kvc-editor { grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); margin:0; }
+.kvc-appearance input[type=color] { height:36px; }
+.kvc-preview { position:relative; height:268px; border-radius:14px; background:linear-gradient(145deg,#e1f1ec,#c1d9e3); }
+.kvc-preview span { display:grid; place-items:center; position:absolute; border-radius:50%; background:white; box-shadow:0 2px 12px #163a3530; }
+.kvc-preview svg { width:64%; height:64%; }
+@media(max-width:680px) { .kvc-appearance { grid-template-columns:1fr; } }
+.kvc-preview span[hidden] { display:none; }

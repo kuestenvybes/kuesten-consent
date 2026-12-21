@@ -2,11 +2,18 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.7.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.8.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Unter **Einstellungen → Küsten Consent** die Analyse starten. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
-3. Als Administrator die relevanten Seiten aufrufen. Das Plugin erfasst aus direkt zugänglichen Frames externe Ressourcen über die Performance-API. Es überträgt die Hostnamen an die eigene WordPress-Installation. Fremde isolierte Frames benötigen die lokale Erweiterung. Node.js, KVC_FRAME_TOKEN und zusätzliche PHP-Module sind für diesen Betriebsweg entbehrlich.
+3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
+4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
 
-### Isolierte Frames mit dem lokalen Browser prüfen
+### Isolierte Frames ohne Erweiterung
+
+Die manuelle und tägliche Inhaltsanalyse prüft iframe-Tags mit src oder data-src in veröffentlichten, ungeschützten Beiträgen sowie typische eigenständige YouTube- und Vimeo-Links. Für YouTube, Vimeo und Google Maps gelten vorgegebene Einbettungspfade. Jeder weitere freigegebene Host erlaubt dem Scanner öffentliche HTTPS-Pfade auf diesem Host. Beim Abruf erhält der Anbieter unter anderem die Server-IP und den angeforderten Pfad. Nur Hosts mit öffentlichen, unkritischen Pfaden eintragen.
+
+Der Scan ruft höchstens 30 verschiedene Dokumente pro Durchlauf ab, jeweils mit fünf Sekunden Timeout und maximal 512 KiB. Er übermittelt keine Besucher-Cookies, entfernt URL-Parameter und folgt keinen Weiterleitungen. Parameterabhängige Inhalte können daher fehlen. Er speichert bis zu 100 Hostpaare aus HTML-Verweisen, ohne referenzierte Ressourcen nachzuladen. Diese Hinweise belegen keine tatsächliche Verbindung oder Cookie-Nutzung. JavaScript und dynamisch erzeugte Frames sind durch diese Analyse nicht abgedeckt. Für Laufzeitprüfungen stehen der Chromium-Worker und die Browser-Erweiterung zur Verfügung.
+
+### Optionaler Browserlauf mit Erweiterung
 
 Das [Browser-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) auf dem eigenen Rechner entpacken. In Chrome unter chrome://extensions den Entwicklermodus einschalten und über **Entpackte Erweiterung laden** den Ordner mit manifest.json auswählen. In Edge steht die Funktion unter edge://extensions bereit. Für die spätere Nutzung muss der Ordner erhalten bleiben.
 

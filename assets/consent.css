@@ -209,14 +209,37 @@
 .kvc-error { margin: 0; color: #9e2424; }
 .kvc-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 
-.kvc .kvc-float {
+#kvc-interface .kvc-float {
     position: fixed;
-    inset-inline-end: max(.75rem, env(safe-area-inset-right));
-    inset-block-end: max(.75rem, env(safe-area-inset-bottom));
+    inset: auto;
     z-index: 9999;
-    border-radius: 99px;
-    box-shadow: 0 .2rem 1rem #10272d30;
+    display: grid;
+    place-items: center;
+    width: max(44px, var(--kvc-size));
+    height: max(44px, var(--kvc-size));
+    min-width: 0;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0;
+    box-shadow: none !important;
+    border-radius: 50%;
 }
+#kvc-interface .kvc-float[data-position$="left"] { left: max(env(safe-area-inset-left), var(--kvc-x)); }
+#kvc-interface .kvc-float[data-position$="right"] { right: max(env(safe-area-inset-right), var(--kvc-x)); }
+#kvc-interface .kvc-float[data-position^="bottom"] { bottom: max(env(safe-area-inset-bottom), min(35dvh, var(--kvc-y))); }
+#kvc-interface .kvc-float[data-position^="top"] { top: calc(var(--wp-admin--admin-bar--height, 0px) + max(env(safe-area-inset-top), min(35dvh, var(--kvc-y)))); }
+.kvc-float span {
+    display: grid;
+    place-items: center;
+    width: var(--kvc-size);
+    height: var(--kvc-size);
+    color: var(--kvc-color);
+    border-radius: 50%;
+    background: var(--kvc-bg);
+    box-shadow: 0 2px 12px #163a3530, 0 0 0 1px #163a351c;
+}
+.kvc-float svg { width: 64%; height: 64%; }
+.kvc-float:hover span, .kvc-float:focus-visible span { box-shadow: 0 2px 14px #163a3538, 0 0 0 2px var(--kvc-color); }
 
 .kvc-embed { display: inline-block; margin-block: .5rem; max-inline-size: 100%; }
 

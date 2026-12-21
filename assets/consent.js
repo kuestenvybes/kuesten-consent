@@ -105,7 +105,9 @@
     for (const button of form.querySelectorAll('[data-kvc-decision]')) {
         button.addEventListener('click', () => save(button.dataset.kvcDecision));
     }
-    form.querySelector('[data-kvc-dismiss]').addEventListener('click', () => dialog.close());
+    for (const button of form.querySelectorAll('[data-kvc-dismiss]')) {
+        button.addEventListener('click', () => dialog.close());
+    }
     form.addEventListener('submit', event => {
         event.preventDefault();
         save('custom');

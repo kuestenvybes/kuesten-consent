@@ -80,6 +80,7 @@ function scan_batch(): array {
         $more = count($posts) > 10;
         foreach (array_slice($posts, 0, 10) as $post) {
             $content = $post->post_content;
+            collect_frames($content, (int) $post->ID, $job);
             [, $seen, $hosts, $cookies, $storage] = filter_html($content);
             // Gutenberg's embed blocks can contain a plain URL rather than an iframe.
             preg_match_all('~^\s*(https?://[^\s<>]+)\s*$~mi', $content, $embeds);
@@ -92,7 +93,13 @@ function scan_batch(): array {
             ++$job['count'];
         }
         delete_option('kvc_error');
-        $more = $more || scan_curl_batch($job);
+        if (!$more && empty($job['curl_done'])) {
+            $more = scan_curl_batch($job);
+            $job['curl_done'] = !$more;
+        }
+        if (!$more) {
+            $more = scan_frame_batch($job);
+        }
         if ($more) {
             update_option('kvc_job', $job, false);
             if (!wp_next_scheduled('kvc_continue')) {
@@ -130,6 +137,7 @@ add_action('admin_post_kvc_export', static function (): void {
     header('Content-Disposition: attachment; filename="kuesten-consent-' . gmdate('Y-m-d') . '.json"');
     echo wp_json_encode([
         'version' => VERSION, 'generated' => gmdate('c'), 'policy' => policy_version(),
+        'frame_html' => get_option('kvc_frame_html', []),
         'local_frames' => get_option('kvc_local_frames', []),
         'frame_scan' => get_option('kvc_frame_scan', []),
         'sources' => get_option('kvc_sources', []),

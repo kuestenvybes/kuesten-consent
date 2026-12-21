@@ -42,14 +42,17 @@ function service_card(string $id, array $service): string {
 
 function controls(array $active): string {
     $optional = array_filter($active, static fn(array $service): bool => !$service['essential']);
-    if (!$optional) {
-        return '';
-    }
     $show = !is_privacy_policy() && array_diff_key($optional, choices()) !== [];
     $legal = settings()['legal'] ?: get_privacy_policy_url();
     $path = (string) wp_parse_url(home_url('/'), PHP_URL_PATH);
     $links = $legal ? '<a href="' . esc_url($legal) . '">Datenschutzerklärung</a>' : '';
     $ready = array_filter($optional, static fn(array $service): bool => $service['duration'] !== '');
+    $reject = $optional ? '<button type="button" class="kvc-bulk" data-kvc-decision="reject">Alles ablehnen</button>' :
+        '<button type="button" class="kvc-bulk" data-kvc-dismiss>Schließen</button>';
+    $intro = $optional ? 'Du entscheidest, welche Dienste Cookies verwenden und Daten wie deine IP-Adresse erhalten dürfen. Deine Auswahl kannst du jederzeit ändern.' :
+        'Derzeit wurden keine optionalen Dienste erkannt. Hier findest du die erforderlichen Funktionen.';
+    $notice = $optional ? '<p class="kvc-note">Wir speichern deine Entscheidung mit Zeitpunkt, Beleg-ID und Dienstangaben für ' .
+        esc_html(retention_label(register_days())) . ' auf dieser Website. Die Beleg-ID ermöglicht die Zuordnung späterer Änderungen.</p>' : '';
     $accept = $ready ? '<button type="button" class="kvc-bulk" data-kvc-decision="accept">Alles akzeptieren</button>' : '';
     $save = $ready ? '<button type="submit" class="kvc-save">Auswahl speichern</button>' : '';
     $groups = [];
@@ -84,28 +87,28 @@ function controls(array $active): string {
         '" data-prompt="' . ($show ? '1' : '0') . '"';
 
     return '<div id="kvc-interface" class="kvc" hidden' . $attributes . '>
-        <button type="button" class="kvc-open kvc-float" data-kvc-open>Datenschutzeinstellungen</button>
-        <dialog class="kvc-dialog" aria-labelledby="kvc-title">
+        ' . icon_button() . '
+        <dialog id="kvc-options" class="kvc-dialog" aria-labelledby="kvc-title">
             <form class="kvc-form">
                 <header class="kvc-heading">
-                    <div><h2 id="kvc-title" tabindex="-1">Deine Privatsphäre</h2>
-                    <p>Du entscheidest, welche Dienste Cookies verwenden und Daten wie deine IP-Adresse erhalten dürfen. Deine Auswahl kannst du jederzeit ändern.</p></div>
+                    <div><h2 id="kvc-title" tabindex="-1">Cookie-Einstellungen</h2>
+                    <p>' . esc_html($intro) . '</p></div>
                     <button type="button" class="kvc-dismiss" aria-label="Schließen" data-kvc-dismiss>×</button>
                 </header>
                 <div class="kvc-services" tabindex="0" aria-label="Dienste">
                     <div class="kvc-essential">
                         <div><h3>Erforderliche Funktionen</h3>
-                        <p>Deine Auswahl gilt bis zu ' . esc_html(retention_label((int) (choice_age() / DAY_IN_SECONDS))) . '. Anmeldung und Warenkorb nutzen bei Bedarf eigene Cookies.</p></div>
+                        <p>' . ($optional ? 'Deine Auswahl gilt bis zu ' . esc_html(retention_label((int) (choice_age() / DAY_IN_SECONDS))) . '. ' : '') . 'Anmeldung und Warenkorb nutzen bei Bedarf eigene Cookies.</p></div>
                         <span class="kvc-always">Immer aktiv</span>
                     </div>
                     ' . $details . '
-                    <p class="kvc-note">Wir speichern deine Entscheidung mit Zeitpunkt, Beleg-ID und Dienstangaben für ' . esc_html(retention_label(register_days())) . ' auf dieser Website. Die Beleg-ID ermöglicht die Zuordnung späterer Änderungen.</p>
+                    ' . $notice . '
                     ' . $proof . '
                 </div>
                 <footer class="kvc-footer">
                     <p class="kvc-error" role="alert" hidden>Die Auswahl konnte in diesem Browser nicht gespeichert werden.</p>
                     <div class="kvc-actions">
-                        <button type="button" class="kvc-bulk" data-kvc-decision="reject">Alles ablehnen</button>
+                        ' . $reject . '
                         ' . $accept . '
                     </div>
                     <div class="kvc-footer-links">' . $save . $links . '</div>

@@ -158,3 +158,25 @@
         }
     });
 })();
+
+(() => {
+    const panel = document.querySelector('.kvc-appearance');
+    if (!panel) return;
+    const preview = panel.querySelector('.kvc-preview');
+    function refresh() {
+        const value = key => panel.querySelector('[name="kvc_icon[' + key + ']"]').value;
+        const [vertical, horizontal] = value('position').split('-');
+        for (const picture of preview.children) {
+            picture.hidden = picture.dataset.picture !== value('symbol');
+            picture.style.inset = 'auto';
+            picture.style[vertical] = Math.min(200, Number(value('y'))) + 'px';
+            picture.style[horizontal] = Math.min(120, Number(value('x'))) + 'px';
+            picture.style.width = picture.style.height = Math.min(60, Number(value('size'))) + 'px';
+            picture.style.color = value('color');
+            const [r, g, b] = value('color').slice(1).match(/../g).map(hex => parseInt(hex, 16));
+            picture.style.background = 299 * r + 587 * g + 114 * b > 145000 ? '#142824' : '#ffffff';
+        }
+    }
+    panel.addEventListener('input', refresh);
+    refresh();
+})();

@@ -70,8 +70,15 @@ add_action('wp_ajax_kvc_frame_scan', __NAMESPACE__ . '\\frame_scan_request');
 
 function frame_scan_status(): array {
     $scan = get_option('kvc_frame_scan', []);
-    if (!$scan) {
-        return [false, 'Noch kein Bericht für isolierte Frames. Im Healthcheck die lokale Browser-Erweiterung starten.'];
+    $html = get_option('kvc_frame_html', []);
+    if (!$scan && !$html) {
+        return [false, 'Analyse starten, um öffentliche Frame-Dokumente zu prüfen.'];
+    }
+    if ($html && (!$scan || $html['time'] >= $scan['time'])) {
+        $ok = empty($html['skipped']) && !$html['failed'] && !$html['limited'] && time() - $html['time'] < 36 * HOUR_IN_SECONDS;
+        return [$ok, sprintf('Frame-HTML · %s · %d Dokumente geprüft · %d fehlgeschlagen · %d übersprungen · %d Ressourcenpaare',
+            wp_date('d.m.Y H:i', $html['time']), $html['checked'], $html['failed'], $html['skipped'] ?? 0, count($html['pairs'])) .
+            ($html['limited'] ? ' · Scanlimit erreicht' : '')];
     }
     $ok = $scan['pages'] && !$scan['failed'] && !$scan['limited'] && time() - $scan['time'] < 36 * HOUR_IN_SECONDS;
     $label = sprintf('%s · %d Seiten geladen · %d fehlgeschlagen · %d Verbindungen',
@@ -84,7 +91,10 @@ function render_frame_scan(): void {
     echo '<p>' . esc_html($message) . '</p>';
     echo '<p>Beim Besuch als Administrator erfasst das Plugin automatisch externe Zielhosts in zugänglichen Frames der eigenen Website.</p>';
     echo '<div id="kvc-desktop" data-nonce="' . esc_attr(wp_create_nonce('kvc_desktop')) . '" data-endpoint="' . esc_url(admin_url('admin-ajax.php')) . '">';
-    echo '<p>Im Webhosting genügt die lokale <a href="https://github.com/kuestenvybes/kuesten-consent/blob/main/SETUP.md">Browser-Erweiterung</a>. Klicke hier im Healthcheck auf ihr Symbol in der Browserleiste. Die Prüfung öffnet öffentliche Seiten in einem eigenen Tab mit deiner aktuellen Browsersitzung. Gesperrte Frames und Inhalte nach einem Klick können fehlen.</p>';
+    echo '<p>Der Inhalts-Scan liest öffentliche HTTPS-Einbettungen und deren statische Ressourcen. Zusätzliche Hosts kannst du unter Dienste & Einstellungen freigeben. Dynamische Anfragen benötigen einen Browserlauf.</p>';
+    foreach (get_option('kvc_frame_html', [])['pairs'] ?? [] as [$source, $target]) {
+        echo '<div class="kvc-check"><strong>' . esc_html($source) . '</strong> → <span>' . esc_html($target) . '</span></div>';
+    }
     echo '<output role="status"></output></div>';
     $local = get_option('kvc_local_frames', []);
     if ($local) {
@@ -93,7 +103,9 @@ function render_frame_scan(): void {
             echo '<div class="kvc-check"><strong>' . esc_html($source) . '</strong> → <span>' . esc_html($target) . '</span></div>';
         }
     }
-    echo '<h3>Letzter Scan isolierter Frames</h3>';
+    if (get_option('kvc_frame_scan')) {
+        echo '<h3>Letzter Browserlauf für isolierte Frames</h3>';
+    }
     foreach (get_option('kvc_frame_scan', [])['pairs'] ?? [] as [$source, $target]) {
         echo '<div class="kvc-check"><strong>' . esc_html($source) . '</strong> → <span>' . esc_html($target) . '</span></div>';
     }
