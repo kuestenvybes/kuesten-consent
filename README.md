@@ -2,7 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 0.12.0 für Webhosting
+## Version 0.13.0 für Webhosting
+
+Der Consent Manager legt erkannte Katalogdienste mit Anbieter, Empfänger, Kategorie, Zweck, Datenschutzlink, Angaben zur Speicherdauer und passenden technischen Regeln an. **Dienste & Einstellungen → Aktive Dienste** zeigt die Quelle und den Zeitpunkt des letzten Signals. Die Angaben sind editierbare Vorlagen. Dienste mit fehlender Dauer wie ein noch unkonfigurierter Tag-Manager-Container bleiben gesperrt. Manuell eingerichtete eigene Dienste bleiben erhalten.
 
 Die lokale Frame-Analyse läuft automatisch im täglichen WP-Cron. Sie liest öffentliche Einbettungen, wertet einfache JavaScript-Ausdrücke aus und zeigt mögliche Zielhosts getrennt von Browserbeobachtungen an. Dafür braucht sie weder ein geöffnetes Backend noch einen externen Analysedienst. Ein vollständiger Browserlauf ist damit nicht möglich. Bereits eingerichtete Cloud-Verbindungen pausieren nach diesem Update bis zur erneuten Freigabe. [Einrichtung und Grenzen](SETUP.md)
 
@@ -10,7 +12,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.12.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.13.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 
@@ -26,7 +28,7 @@ Unter **Dienste & Einstellungen → Website-Einstellungen → Belege aufbewahren
 
 Das lokal geladene Laufzeitskript prüft nach seinem Start typische URL-Zuweisungen für Skripte, Bilder, Frames und weitere Ressourcen sowie fetch, XMLHttpRequest und sendBeacon. Passende gesperrte Ressourcen werden vor der Anfrage abgefangen. PerformanceObserver erkennt weitere Ressourcen erst nach dem Abruf. Bei dynamisch neu erkannten Diensten aktualisiert ein Neuladen die Auswahl. Abweichende Ladeverfahren, Browser-Erweiterungen, isolierte Frames und Optimierungsplugins können die Erkennung beeinflussen. Das Laufzeitskript von verzögertem Laden ausnehmen.
 
-Clientberichte übermitteln bis zu 40 Host- und Dienstkombinationen pro Dokument an die eigene WordPress-Installation. Sie sind unbestätigte Hinweise und können manipuliert werden. Der Healthcheck führt pro Kanal bis zu 100 Hosts. Die Erkennung speichert Hostnamen und Dienstzuordnungen, keine URL-Pfade, Abfrageparameter oder Anfragetexte. Auch Hostnamen können personenbezogene Bestandteile enthalten. Unbekannte Ziele werden zur Prüfung angezeigt. Eine eigene Regel unter **Dienste & Einstellungen** wirkt auch auf passende Aufrufe der WordPress-HTTP-API.
+Clientberichte übermitteln bis zu 40 Host- und Dienstkombinationen pro Dokument an die eigene WordPress-Installation. Sie sind unbestätigte Hinweise und können manipuliert werden. Der Healthcheck führt pro Kanal bis zu 100 Hosts. Die Erkennung speichert Hostnamen, Katalogzuordnungen und Zeitpunkte. Der Browser überträgt für passende Regeln deren bereits konfigurierte Host- und Pfadvorgabe. Individuelle Anfragepfade und Abfrageparameter bleiben lokal. Auch Hostnamen können personenbezogene Bestandteile enthalten. Unbekannte Ziele werden zur Prüfung angezeigt. Eine eigene Regel unter **Dienste & Einstellungen** wirkt auch auf passende Aufrufe der WordPress-HTTP-API.
 
 Der Serverfilter prüft nach Beginn von init ausgehende WordPress-HTTP-API-Aufrufe über pre_http_request. Er berücksichtigt typische Google-Analytics-Messpfade, Meta Conversions API, TikTok Events API und Matomo. Erkannte Messendpunkte werden ohne zugeordnete Einwilligung mit WP_Error abgebrochen, auch in Hintergrundjobs ohne Besuchercookie. Bei geteilten API-Hosts möglichst enge Pfadregeln wählen. Direkte cURL-Aufrufe, andere HTTP-Clients und externe Trackingserver brauchen gesonderte Integrationen.
 
@@ -83,9 +85,9 @@ Erkannte Katalogdienste werden über ihre Formularfelder bearbeitet. Über „Di
 
 ## Abdeckung
 
-Der Katalog enthält Regeln für Google Analytics, Google Tag Manager, Google Ads, Meta Pixel, Matomo, Microsoft Clarity, Hotjar, TikTok Pixel, YouTube, Vimeo, Google Maps, Google Fonts und WooCommerce-Bestellzuordnung. Die HTML-Prüfung arbeitet vor dem Rendern im Browser. Sie berücksichtigt bekannte Skripte, Inline-Signaturen, Einbettungen, Pixel und Ressourcenhinweise. Eine zweite Prüfung berücksichtigt zu blockierten WordPress-Skripten gehörende Inline-Skripte. Bei einem Widerruf wird die Seite neu geladen und ein Teil bekannter eigener Cookies für die Pfade `/` und den WordPress-Frontendpfad gelöscht.
+Der Katalog enthält Regeln für Google Analytics, Google Tag Manager, Google Ads, Meta Pixel, Matomo, Microsoft Clarity, Hotjar, TikTok Pixel, YouTube, Vimeo, Google Maps, Google Fonts, Gravatar, Instagram-Medien, WordPress-Emojis und WooCommerce-Bestellzuordnung. Die HTML-Prüfung arbeitet vor dem Rendern im Browser. Sie berücksichtigt bekannte Skripte, Inline-Signaturen, Einbettungen, Pixel und Ressourcenhinweise. Eine zweite Prüfung berücksichtigt zu blockierten WordPress-Skripten gehörende Inline-Skripte. Bei einem Widerruf wird die Seite neu geladen und ein Teil bekannter eigener Cookies für die Pfade `/` und den WordPress-Frontendpfad gelöscht.
 
-Der Scanner sammelt Dienst-IDs und maximal 100 externe Hostnamen. Diese Liste enthält auch Hinweise aus Inline-Code und kann Fehlalarme enthalten. Unbekannte Hosts bleiben bis zur Regelkonfiguration unverändert. Für native Netzwerkclients außerhalb der WordPress-HTTP-API, Drittanbieter-Frames, Worker, HTTP-Early-Hints außerhalb von PHP und vorgeschaltete Caches sind eigene Prüfungen erforderlich. GTM-Container müssen intern so konfiguriert sein, dass jedes nachgeladene Tag seine eigene zweckbezogene Freigabe respektiert. Der Schalter für den Container allein trennt keine darin enthaltenen Tags. Fremde Cookies, abweichende Cookie-Domains und -Pfade sowie Local Storage von Dritten können beim Widerruf nicht von diesem Plugin pauschal gelöscht werden.
+Der Scanner sammelt Dienst-IDs und maximal 100 Hostnamen pro Kanal. Die Aktivitätsübersicht berücksichtigt bis zu 200 Hosts. Diese Liste enthält auch Hinweise aus Inline-Code und kann Fehlalarme enthalten. Unbekannte Hosts bleiben bis zur Regelkonfiguration unverändert. Für native Netzwerkclients außerhalb der WordPress-HTTP-API, Drittanbieter-Frames, Worker, HTTP-Early-Hints außerhalb von PHP und vorgeschaltete Caches sind eigene Prüfungen erforderlich. GTM-Container müssen intern so konfiguriert sein, dass jedes nachgeladene Tag seine eigene zweckbezogene Freigabe respektiert. Der Schalter für den Container allein trennt keine darin enthaltenen Tags. Fremde Cookies, abweichende Cookie-Domains und -Pfade sowie Local Storage von Dritten können beim Widerruf nicht von diesem Plugin pauschal gelöscht werden.
 
 ## Rechtsgrundlagen und Nachweis
 
@@ -113,3 +115,7 @@ Die Angaben im Katalog beziehen sich auf typische Browser-Speichertechniken. Die
 - [Google-Dienste und Cookie-Nutzung](https://policies.google.com/technologies/cookies?hl=de) · [Google Analytics, Konfigurationsreferenz](https://developers.google.com/analytics/devguides/collection/ga4/reference/config) · [Google Fonts FAQ](https://developers.google.com/fonts/faq/privacy)
 - [Matomo Cookie-Laufzeiten](https://matomo.org/faq/general/faq_146/) · [Microsoft Clarity Cookie-Liste](https://learn.microsoft.com/en-gb/clarity/setup-and-installation/cookie-list) · [Hotjar Cookie-Dokumentation](https://docs.contentsquare.com/en/web/cookies)
 - [TikTok Pixel Cookies](https://ads.tiktok.com/resources/help/article/using-cookies-with-tiktok-pixel) · [Vimeo Player Cookies](https://help.vimeo.com/hc/en-us/articles/26080940921361-Vimeo-Player-Cookies) · [WooCommerce Bestellzuordnung](https://woocommerce.com/document/order-attribution-tracking/)
+
+- [Gravatar-Bildabruf](https://docs.gravatar.com/sdk/images/) und [Automattic Datenschutz](https://automattic.com/privacy/)
+- [WordPress.org Datenschutz](https://wordpress.org/about/privacy/) und [Emoji-Ressourcen](https://lists.wordpress.org/pipermail/wp-meta/2025-May/061397.html)
+- [Instagram Datenschutz](https://privacycenter.instagram.com/policy/)

@@ -10,17 +10,44 @@ function settings(): array {
 
 function services(): array {
     static $services = null;
-    return $services ??= array_replace(catalog(), settings()['custom']);
+    if ($services !== null) return $services;
+    $defaults = catalog();
+    $manual = array_diff_key(settings()['custom'], $defaults);
+    // Keep an existing explicit host rule authoritative on upgrade.
+    foreach (['gravatar-images', 'instagram-media', 'wordpress-emoji'] as $id) {
+        if (isset(settings()['custom'][$id])) continue;
+        foreach ($manual as $rule) {
+            foreach ($rule['hosts'] as $pattern) {
+                [$domain, $prefix] = array_pad(explode('/', $pattern, 2), 2, '');
+                foreach ($defaults[$id]['hosts'] as $index => $candidate) {
+                    [$host, $path] = array_pad(explode('/', $candidate, 2), 2, '');
+                    if (host_matches($host, $domain) && (!$prefix || str_starts_with($path . '/', rtrim($prefix, '/') . '/'))) {
+                        unset($defaults[$id]['hosts'][$index]);
+                    }
+                }
+            }
+        }
+        $defaults[$id]['hosts'] = array_values($defaults[$id]['hosts']);
+    }
+    return $services = array_replace($defaults, settings()['custom']);
 }
 
 function inventory(): array {
     $record = (array) get_option('kvc_inventory', []);
-    return ($record['format'] ?? 0) === 2 ? $record : [];
+    if (!in_array($record['format'] ?? 0, [2, 3], true)) return [];
+    $evidence = [];
+    foreach ($record['evidence'] ?? [] as $id => $signals) {
+        $recent = array_filter($signals, static fn($time) => $time > time() - 30 * DAY_IN_SECONDS);
+        if ($recent && isset(services()[$id])) $evidence[$id] = $recent;
+    }
+    $record['evidence'] = $evidence;
+    $record['services'] = array_fill_keys(array_keys($evidence), true);
+    return $record;
 }
 
 function active_services(array $observed): array {
     $services = services();
-    return array_intersect_key($services, $observed + plugin_hints($services) + array_diff_key(settings()['custom'], catalog()));
+    return array_intersect_key($services, $observed + array_diff_key(settings()['custom'], catalog()));
 }
 
 function validate_settings($input): array {
@@ -149,10 +176,10 @@ function settings_page(): void {
         return;
     }
     $inventory = inventory();
-    $hints = plugin_hints(services());
+    $hints = plugin_hints(services()) + (get_option('kvc_history', [])[0]['services'] ?? []);
     $configured = settings()['custom'];
     $detected = active_services($inventory['services'] ?? []);
-    $editable = array_intersect_key(services(), array_intersect_key($detected + $configured, catalog()));
+    $editable = array_intersect_key(services(), array_intersect_key($detected + $configured + $hints, catalog()));
     $rows = [];
     foreach (array_diff_key($configured, catalog()) as $id => $service) {
         $rows[] = ['id' => $id] + array_diff_key($service, array_flip(['inline', 'plugins', 'essential']));
@@ -162,11 +189,17 @@ function settings_page(): void {
         $unmapped += array_filter(get_option('kvc_' . $channel, []), static fn($id) => !$id);
     }
     $hosts = array_diff_key(($inventory['hosts'] ?? []) + $unmapped, matched_inventory_hosts(($inventory['hosts'] ?? []) + $unmapped));
+    foreach (recent_host_activity() as $host => $sources) {
+        if (isset($sources['server']) && !isset($sources['browser']) && $host === 'graph.instagram.com') {
+            $hosts[$host] = true;
+        }
+    }
     ?>
 
 
-        <p>Erkannte Katalogdienste erscheinen automatisch im Besucherdialog. Die Erkennung aktualisiert sich bei Seitenaufrufen.</p>
-        <section class="kvc-panel"><h2>Ungeprüfte externe Hosts</h2>
+        <p>Die automatische Bewertung berücksichtigt die letzten 30 Tage. Erkannte Einbindungen erscheinen mit ihren Katalogangaben direkt im Dialog. Reine Plugin- und Quellcode-Hinweise bleiben außerhalb des Banners.</p>
+        <?php render_service_activity($inventory); ?>
+        <section class="kvc-panel"><h2>Automatisch bewertete Hosts</h2>
         <p>Diese Hosts stammen aus Beobachtungen, Netzwerkprotokollen oder Quellcode-Hinweisen. Prüfe ihren Zweck. Eine Hostregel wirkt auch in der WordPress-HTTP-API. Direkte cURL-Aufrufe müssen an der Quelle gesteuert werden.</p>
         <?php if ($hosts) : ?>
             <?php render_host_review($hosts, $inventory); ?>
@@ -176,7 +209,7 @@ function settings_page(): void {
         </section>
         <form action="options.php" method="post">
             <?php settings_fields('kvc_settings'); ?>
-            <h2>Erkannte Dienste</h2>
+            <h2>Dienstangaben und Vorlagen</h2>
             <?php if (!$detected) : ?>
                 <p>Bisher wurden keine Dienste erkannt. Rufe auch Unterseiten mit Videos, Karten oder Shop-Funktionen ausgeloggt auf.</p>
             <?php endif; ?>
@@ -187,10 +220,11 @@ function settings_page(): void {
                         · <?php echo esc_html($service['category']); ?>
                         · <?php
                         echo esc_html(isset($inventory['services'][$id]) ? 'Automatisch erkannt' :
-                            (isset($hints[$id]) ? 'Plugin-Hinweis' : 'Angaben hinterlegt'));
+                            (isset($hints[$id]) ? 'Hinweis aus Scan oder Plugin' : 'Angaben hinterlegt'));
                         ?>
-                        · <?php echo esc_html($service['duration'] === '' ? 'Angaben fehlen' : 'Im Dialog auswählbar'); ?>
+                        · <?php echo esc_html(!isset($detected[$id]) ? 'Inaktiv' : ($service['duration'] === '' ? 'Angaben fehlen' : 'Im Dialog auswählbar')); ?>
                     </summary>
+                    <p><?php echo esc_html('Hostregeln · ' . (implode(', ', $service['hosts']) ?: 'Signaturerkennung') . ' · Cookie-Muster · ' . (implode(', ', $service['cookies']) ?: 'Keine festen Muster')); ?></p>
                     <table class="form-table">
                         <?php foreach (['purpose' => 'Zweck', 'provider' => 'Anbieter', 'recipients' => 'Empfänger', 'duration' => 'Speicherdauer', 'privacy' => 'Link zum Datenschutz'] as $field => $label) :
                             $field_id = 'kvc-' . $id . '-' . $field;
@@ -274,6 +308,8 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     }
     check_admin_referer('kvc_reset_inventory');
     delete_option('kvc_inventory');
+    delete_option('kvc_host_activity');
+    delete_option('kvc_public_check');
     foreach (channels() as $channel => $label) {
         delete_option('kvc_' . $channel);
     }

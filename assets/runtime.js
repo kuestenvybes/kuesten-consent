@@ -5,11 +5,11 @@
     let pending = [];
     let timer;
 
-    function report(host, id, kind = 'resource') {
+    function report(host, id, kind = 'resource', rule = '') {
         const key = kind + ':' + host + ':' + id;
         if (reported.has(key) || reported.size >= 40) return;
         reported.add(key);
-        pending.push({host, id, kind});
+        pending.push({host, id, kind, rule});
         timer ??= setTimeout(flush, 350);
     }
 
@@ -51,6 +51,7 @@
         const path = url.pathname;
         const external = host !== location.hostname;
         const matched = [];
+        const evidence = new Map();
         for (const [id, service] of rules) {
             for (const rule of service.hosts) {
                 if (service.essential) {
@@ -61,6 +62,7 @@
                 const prefix = '/' + segments.join('/');
                 if (host !== domain && !host.endsWith('.' + domain)) continue;
                 if (segments.length && path !== prefix && !path.startsWith(prefix.replace(/\/$/, '') + '/')) continue;
+                evidence.set(id, rule);
                 matched.push(id);
                 break;
             }
@@ -83,8 +85,8 @@
         if (external) {
             const candidate = /\/(?:collect|pixel|beacon|analytics|telemetry|track|tracking|capture|events?|stats)(?:[./]|$)/i.test(path);
             if (!matched.length) report(host, '', candidate ? 'candidate' : 'resource');
-            for (const id of matched) report(host, id, id === measurement ? 'measurement' : 'resource');
-            if (frame) report(host, matched[0] || '', 'frame');
+            for (const id of matched) report(host, id, id === measurement ? 'measurement' : 'resource', evidence.get(id));
+            if (frame) report(host, matched[0] || '', 'frame', evidence.get(matched[0]));
         }
         return matched.some(id => !config.rules[id].allowed);
     }

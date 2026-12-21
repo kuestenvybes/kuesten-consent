@@ -74,7 +74,7 @@ function script_group(\WP_HTML_Tag_Processor $tags): string {
 
 function filter_html(string $html): array {
     $tags = new \WP_HTML_Tag_Processor($html);
-    $seen = [];
+    $seen = $confirmed = [];
     $unknown = [];
     $cookies = [];
     $storage = [];
@@ -118,31 +118,46 @@ function filter_html(string $html): array {
             }
         }
 
+        $direct = $matched;
         $text = $tags->get_modifiable_text();
         $type = strtolower(trim((string) $tags->get_attribute('type')));
         if ($tag === 'SCRIPT' && ($type === '' || $type === 'module' || in_array($type, ['rocketlazyloadscript', 'litespeed/javascript', 'javascript/blocked'], true) || preg_match('~^(?:text|application)/(?:x-)?(?:java|ecma)script(?:\s*;|$)~', $type))) {
             if ($text !== '') {
-                $matched += inspect_script($text, $cookies, $storage);
-                $matched += assets_in_text($text, $unknown);
+                $direct += inspect_script($text, $cookies, $storage);
+                $matched += $direct;
+                $references = assets_in_text($text, $unknown);
+                // A plain URL in plugin configuration isn't an executed request.
+                if (preg_match('~(?:\b(?:fetch|sendBeacon|import|open|setAttribute|write|Worker|EventSource|importScripts)\s*\(|\.(?:src|href)\s*=)~i', $text)) {
+                    $matched += $references;
+                    preg_match_all('~(?:\b(?:fetch|sendBeacon|import|Worker|EventSource|importScripts)\s*\(|\.(?:open|setAttribute)\s*\(\s*["\x27](?:GET|POST|PUT|PATCH|HEAD|DELETE|src|href)["\x27]\s*,|\.(?:src|href)\s*=)\s*["\x27]((?:https?:)?//[^"\x27\s]+)~i', $text, $loads);
+                    foreach ($loads[1] as $load) {
+                        $direct += match_url($load, $unknown);
+                    }
+                }
             }
             foreach (services() as $id => $service) {
                 if ($service['inline'] && preg_match($service['inline'], $text)) {
-                    $matched[$id] = true;
+                    $direct[$id] = $matched[$id] = true;
                 }
             }
             $source = (string) $tags->get_attribute('src');
             if (preg_match('~/(?:sourcebuster/[^/?]+|order-attribution(?:\.min)?)\.js(?:[?#]|$)~i', $source) ||
                 in_array(script_group($tags), ['sourcebuster', 'wc-order-attribution'], true)) {
-                $matched['wc-attribution'] = true;
+                $direct['wc-attribution'] = $matched['wc-attribution'] = true;
             }
+        } elseif ($tag === 'SCRIPT') {
+            // JSON, structured data and templates do not load a script.
+            $direct = [];
         } elseif ($tag === 'STYLE') {
-            $matched += assets_in_text($text, $unknown);
+            $direct += assets_in_text($text, $unknown);
+            $matched += $direct;
         }
 
         $style = $tags->get_attribute('style');
         if (is_string($style) && $style !== '') {
             $style_matches = assets_in_text($style, $unknown);
             $seen += array_intersect_key($style_matches, services());
+            $confirmed += array_intersect_key($style_matches, services());
             if (blocked($style_matches)) {
                 $tags->remove_attribute('style');
             }
@@ -150,6 +165,9 @@ function filter_html(string $html): array {
 
         if (!$hint) {
             $seen += array_intersect_key($matched, services());
+            if ($tag !== 'LINK' || preg_match('/\b(?:stylesheet|icon|manifest)\b/', $rel)) {
+                $confirmed += array_intersect_key($direct, services());
+            }
         }
         if (!blocked($matched)) {
             continue;
@@ -164,6 +182,9 @@ function filter_html(string $html): array {
             if ($group !== '') {
                 $blocked_groups[$group] = true;
             }
+        } elseif ($tag === 'SCRIPT') {
+            // JSON, structured data and templates do not load a script.
+            $direct = [];
         } elseif ($tag === 'STYLE') {
             $tags->set_modifiable_text('');
         } else {
@@ -188,5 +209,5 @@ function filter_html(string $html): array {
     if ($frames) {
         record_channel('frames', $frames);
     }
-    return [$tags->get_updated_html(), $seen, $unknown, $cookies, $storage];
+    return [$tags->get_updated_html(), $seen, $unknown, $cookies, $storage, $confirmed];
 }

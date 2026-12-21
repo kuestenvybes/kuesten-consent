@@ -11,6 +11,7 @@ function schedule_analysis(): void {
 
 function stop_analysis(): void {
     wp_clear_scheduled_hook('kvc_cloud_tick');
+    wp_clear_scheduled_hook('kvc_public_check');
     wp_clear_scheduled_hook('kvc_daily');
     wp_clear_scheduled_hook('kvc_continue');
     delete_option('kvc_job');
@@ -23,10 +24,18 @@ add_action('init', __NAMESPACE__ . '\\schedule_analysis');
 add_action('kvc_daily', __NAMESPACE__ . '\\scan_batch');
 add_action('kvc_continue', __NAMESPACE__ . '\\scan_batch');
 
-function record_findings(array $seen, array $hosts, array $cookies = [], array $storage = []): array {
+// Record service identifiers and the kind of observation, never URLs or cookie values.
+function record_findings(array $seen, array $hosts, array $cookies = [], array $storage = [], string $origin = 'frontend'): array {
     $old = inventory();
-    $updated = ['format' => 2];
-    foreach (['services' => array_intersect_key($seen, services()), 'hosts' => $hosts, 'cookies' => $cookies, 'storage' => $storage] as $key => $values) {
+    $evidence = $old['evidence'] ?? [];
+    $now = time();
+    foreach (array_intersect_key($seen, services()) as $id => $_) {
+        if (($evidence[$id][$origin] ?? 0) <= $now - HOUR_IN_SECONDS) {
+            $evidence[$id][$origin] = $now;
+        }
+    }
+    $updated = ['format' => 3, 'evidence' => $evidence, 'services' => array_fill_keys(array_keys($evidence), true)];
+    foreach (['hosts' => $hosts, 'cookies' => $cookies, 'storage' => $storage] as $key => $values) {
         $updated[$key] = array_slice(($old[$key] ?? []) + $values, 0, 100, true);
     }
     if ($updated !== $old) {
@@ -90,7 +99,8 @@ function scan_batch(): array {
             foreach ($embeds[1] as $url) {
                 $seen += match_url($url, $hosts);
             }
-            record_findings($seen, $hosts, $cookies, $storage);
+            // Stored blocks and links do not prove that the public page emits these resources.
+            record_findings([], $hosts, $cookies, $storage);
             $job['services'] += $seen;
             $job['cursor'] = (int) $post->ID;
             ++$job['count'];
@@ -150,9 +160,57 @@ add_action('admin_post_kvc_export', static function (): void {
         'sources' => get_option('kvc_sources', []),
         'channels' => array_map(static fn($channel) => get_option('kvc_' . $channel, []), array_combine(array_keys(channels()), array_keys(channels()))),
         'browser' => get_option('kvc_browser', []), 'server' => get_option('kvc_server', []),
+        'public_check' => get_option('kvc_public_check', []),
+        'host_activity' => recent_host_activity(),
         'inventory' => inventory(), 'history' => get_option('kvc_history', []),
         'active' => active_services(inventory()['services'] ?? []),
         'checks' => checks(),
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     exit;
 });
+
+// Check the actual anonymous output of the homepage and two rotating public pages.
+// Never forward credentials, submit forms, execute JS or follow redirects.
+function check_public_pages(): void {
+    global $wpdb;
+    $last = get_option('kvc_public_check', []);
+    $cursor = (int) ($last['cursor'] ?? 0);
+    $ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT ID FROM {$wpdb->posts} WHERE post_status='publish' AND post_password=''
+         AND post_type IN ('page','post','product') AND ID > %d ORDER BY ID LIMIT 3", $cursor
+    ));
+    $urls = [home_url('/')];
+    $state = ['time' => time(), 'ok' => 0, 'failed' => 0, 'cursor' => count($ids) > 2 ? (int) $ids[1] : 0];
+    foreach (array_slice($ids, 0, 2) as $id) {
+        if (is_post_publicly_viewable((int) $id)) {
+            $urls[] = get_permalink($id);
+        }
+    }
+    $home = wp_parse_url(home_url('/'));
+    foreach (array_unique(array_filter($urls)) as $url) {
+        $parts = wp_parse_url($url);
+        if (!$parts || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) ||
+            ($parts['scheme'] ?? '') !== $home['scheme'] || ($parts['host'] ?? '') !== $home['host'] ||
+            ($parts['port'] ?? null) !== ($home['port'] ?? null)) continue;
+        $response = wp_safe_remote_get($url, [
+            'timeout' => 4, 'redirection' => 0, 'cookies' => [], 'limit_response_size' => 1048576,
+            'user-agent' => 'KuesteConsent/' . VERSION,
+        ]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
+            stripos(wp_remote_retrieve_header($response, 'content-type'), 'text/html') !== 0) {
+            ++$state['failed'];
+            continue;
+        }
+        [, , $hosts, $cookies, $storage, $confirmed] = filter_html(wp_remote_retrieve_body($response));
+        record_findings($confirmed, $hosts, $cookies, $storage, 'public');
+        ++$state['ok'];
+    }
+    update_option('kvc_public_check', $state, false);
+}
+
+add_action('kvc_daily', static function (): void {
+    if (!wp_next_scheduled('kvc_public_check')) {
+        wp_schedule_single_event(time() + 120, 'kvc_public_check');
+    }
+});
+add_action('kvc_public_check', __NAMESPACE__ . '\\check_public_pages');

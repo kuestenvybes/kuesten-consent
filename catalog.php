@@ -17,6 +17,9 @@ function catalog(): array {
         'vimeo' => ['Vimeo', 'Externe Medien', 'Vimeo.com, Inc.', 'https://vimeo.com/privacy', 'Einbindung von Videos', ['vimeo.com', 'vimeocdn.com'], [], null, []],
         'google-maps' => ['Google Maps', 'Externe Medien', 'Google Ireland Limited', 'https://policies.google.com/privacy', 'Einbindung von Karten', ['maps.googleapis.com', 'maps.gstatic.com', 'maps.google.com', 'google.com/maps', 'google.de/maps'], [], '~\bgoogle\.maps\b~', []],
         'google-fonts' => ['Google Fonts', 'Externe Medien', 'Google Ireland Limited', 'https://policies.google.com/privacy', 'Abruf externer Schriftdateien', ['fonts.googleapis.com', 'fonts.gstatic.com'], [], null, []],
+        'gravatar-images' => ['Gravatar', 'Externe Medien', 'Aut O’Mattic A8C Ireland Ltd.', 'https://automattic.com/privacy/', 'Externe Profilbilder anzeigen. Dabei werden IP-Adresse und die Bildkennung, häufig ein Hash der E-Mail-Adresse, übermittelt.', ['secure.gravatar.com/avatar', 'www.gravatar.com/avatar', '0.gravatar.com/avatar', '1.gravatar.com/avatar', '2.gravatar.com/avatar'], [], null, []],
+        'wordpress-emoji' => ['WordPress Emojis', 'Komfort', 'WordPress.org', 'https://wordpress.org/about/privacy/', 'Fehlende Emoji-Grafiken nachladen. Dabei erhält der Bildserver die IP-Adresse und den angeforderten Bildpfad.', ['s.w.org/images/core/emoji'], [], null, []],
+        'instagram-media' => ['Instagram', 'Externe Medien', 'Meta Platforms Ireland Limited', 'https://privacycenter.instagram.com/policy/', 'Instagram-Beiträge, Reels und Medien anzeigen. Meta erhält Verbindungsdaten und kann den Abruf einem angemeldeten Konto zuordnen.', ['www.instagram.com/embed.js', 'www.instagram.com/p', 'www.instagram.com/reel', 'www.instagram.com/tv', 'cdninstagram.com', 'graph.instagram.com'], [], null, []],
         'wc-attribution' => ['WooCommerce Bestellzuordnung', 'Statistik', 'Websitebetreiber', '', 'Erfassung der Zugriffsquelle für Bestellungen', [], [], null, ['sbjs_current', 'sbjs_current_add', 'sbjs_first', 'sbjs_first_add', 'sbjs_migrations', 'sbjs_session', 'sbjs_udata']],
     ];
 
@@ -33,6 +36,9 @@ function catalog(): array {
         'vimeo' => 'Beispiele laut Vimeo: vuid bis zu 2 Jahre, player bis zu 1 Jahr, _cf_bm 30 Minuten.',
         'google-maps' => 'Abhängig von der Einbindung. Google nennt für das Einstellungs-Cookie NID 6 Monate.',
         'google-fonts' => 'Die Google Fonts API setzt beim Abruf keine Cookies.',
+        'gravatar-images' => 'Automattic nennt für Webserver-Protokolle als Richtwert etwa 30 Tage. Der Abruf kann im Browser zwischengespeichert werden.',
+        'wordpress-emoji' => 'Bilddateien können bis zur Aktualisierung oder Leerung des Browsercaches verbleiben. WordPress.org nennt keine feste Löschfrist für betriebsnotwendige Protokolle.',
+        'instagram-media' => 'Meta richtet die Aufbewahrung nach Zweck, Kontoeinstellungen und rechtlichen Pflichten. Cookies und ihre Dauer hängen unter anderem vom Anmeldestatus ab.',
         'wc-attribution' => 'Bis zum Ende der Browsersitzung. WooCommerce rechnet für die Zuordnung standardmäßig mit 30 Minuten je Besuch.',
     ];
     $catalog = [];
@@ -40,6 +46,7 @@ function catalog(): array {
         $catalog[$id] = compact('name', 'category', 'provider', 'privacy', 'purpose', 'hosts', 'plugins', 'inline', 'cookies') +
             ['essential' => false, 'duration' => $storage[$id] ?? '', 'recipients' => $provider];
     }
+    $catalog['gravatar-images']['recipients'] = 'Aut O’Mattic A8C Ireland Ltd. und Automattic Inc.';
     return $catalog;
 }
 

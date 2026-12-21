@@ -3,7 +3,33 @@ namespace Kueste\Consent;
 
 defined('ABSPATH') || exit;
 
+function recent_host_activity(): array {
+    $entries = [];
+    foreach (get_option('kvc_host_activity', []) as $host => $sources) {
+        $recent = array_filter($sources, static fn($time) => $time > time() - 30 * DAY_IN_SECONDS);
+        if ($recent) $entries[$host] = $recent;
+    }
+    return $entries;
+}
+
+function record_host_activity(string $type, array $hosts): void {
+    if (!$hosts || !empty($GLOBALS['kvc_auditing_embed'])) return;
+    $entries = recent_host_activity();
+    $updates = [];
+    foreach ($hosts as $host) {
+        if (($entries[$host][$type] ?? 0) <= time() - HOUR_IN_SECONDS) {
+            $updates[$host] = [$type => time()] + ($entries[$host] ?? []);
+        }
+    }
+    if ($updates) update_option('kvc_host_activity', array_slice($updates + $entries, 0, 200, true), false);
+}
+
 function record_channel(string $channel, array $signals): void {
+    if ($channel === 'browser' && !current_user_can('manage_options')) {
+        record_host_activity('browser', array_keys($signals));
+    } elseif (in_array($channel, ['server', 'curl', 'probe', 'wp_curl', 'wp_curl_attempt', 'retained'], true)) {
+        record_host_activity('server', array_keys($signals));
+    }
     $key = 'kvc_' . $channel;
     $old = get_option($key, []);
     $new = array_slice($signals + $old, 0, 100, true);
@@ -42,7 +68,7 @@ function server_request($response, $arguments, $url) {
     }
     record_channel('server', [$host => $id ?: '']);
     if ($id) {
-        record_findings([$id => true], []);
+        record_findings([$id => true], [], [], [], 'server');
         if (!allowed($id)) {
             return new \WP_Error('kvc_no_consent', 'Für diesen Messdienst fehlt die Einwilligung.');
         }
@@ -105,6 +131,7 @@ function runtime_report(): void {
             $signals[$host] = $id;
         } elseif ($id !== '') {
             foreach (services()[$id]['hosts'] ?? [] as $rule) {
+                if (str_contains($rule, '/') && ($item['rule'] ?? null) !== $rule) continue;
                 if (host_matches($host, explode('/', $rule)[0])) {
                     $seen[$id] = true;
                     $signals[$host] = $id;
@@ -125,7 +152,7 @@ function runtime_report(): void {
         record_channel('browser', $signals);
     }
     if ($seen) {
-        record_findings($seen, []);
+        record_findings(current_user_can('manage_options') ? [] : $seen, [], [], [], 'browser');
     }
     wp_send_json_success(array_keys($seen));
 }

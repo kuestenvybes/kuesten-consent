@@ -28,8 +28,28 @@ function host_hint(string $host): string {
     };
 }
 
+function known_integration(string $host): string {
+    return match ($host) {
+        'api.mollie.com' => 'Mollie',
+        'api.sendgrid.com' => 'Twilio SendGrid',
+        'mandrillapp.com' => 'Mailchimp Transactional',
+        'api.emailoctopus.com' => 'EmailOctopus',
+        'api.brevo.com' => 'Brevo',
+        'api.createsend.com' => 'Campaign Monitor',
+        'api.convertkit.com', 'api.kit.com' => 'Kit (ConvertKit)',
+        'api.freemius.com' => 'Freemius',
+        'maker.ifttt.com' => 'IFTTT Webhooks',
+        'graph.instagram.com' => 'Instagram Graph API',
+        'optimize.exactlywww.com' => 'EWWW Image Optimizer',
+        'api.wordpress.org' => 'WordPress.org API',
+        'download.vendidero.de' => 'Vendidero',
+        default => '',
+    };
+}
+
 function render_host_review(array $hosts, array $inventory): void {
     $labels = [];
+    $activity = recent_host_activity();
     foreach (array_keys($inventory['hosts'] ?? []) as $host) {
         $labels[$host][] = 'Inhalt oder Quelltext';
     }
@@ -50,13 +70,67 @@ function render_host_review(array $hosts, array $inventory): void {
             <tbody>
             <?php foreach (array_keys($hosts) as $host) : ?>
                 <tr>
-                    <td><code><?php echo esc_html($host); ?></code><p><?php echo esc_html(implode(' · ', $labels[$host] ?? [])); ?></p></td>
-                    <td><?php echo esc_html(host_hint((string) $host)); ?></td>
+                    <td><?php if (known_integration((string) $host)) : ?><strong><?php echo esc_html(known_integration((string) $host)); ?></strong><br><?php endif; ?><code><?php echo esc_html($host); ?></code><p><?php echo esc_html(implode(' · ', $labels[$host] ?? [])); ?></p></td>
+                    <td><strong><?php echo esc_html(review_status((string) $host, $activity[$host] ?? [])); ?></strong>
+                        <p><?php echo esc_html(host_hint((string) $host)); ?></p>
+                        <?php if (!empty($activity[$host])) : ?><p><?php echo esc_html(wp_date('d.m.Y H:i', max($activity[$host]))); ?></p><?php endif; ?>
+                    </td>
                     <td><button type="button" class="button-link" data-kvc-host="<?php echo esc_attr($host); ?>">Als Dienst einrichten</button></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table>
     </div>
+    <?php
+}
+
+function review_status(string $host, array $signals): string {
+    $browser = isset($signals['browser']);
+    $server = isset($signals['server']);
+    if ($browser) return 'Browseraktivität · Zweck prüfen';
+    if ($server) {
+        return match ($host) {
+            'api.mollie.com' => 'Zahlungs-API · keine automatische Sperre',
+            'api.sendgrid.com', 'mandrillapp.com', 'api.brevo.com', 'api.emailoctopus.com',
+            'api.convertkit.com', 'api.kit.com', 'api.createsend.com' => 'E-Mail-API · kein Banner allein aufgrund des Aufrufs',
+            'api.wordpress.org', 'download.vendidero.de', 'api.freemius.com' => 'Plugin- oder System-API · separat prüfen',
+            default => 'Serveraktivität · kein Browsernachweis',
+        };
+    }
+    return 'Hinweis · keine aktuelle Aktivität belegt';
+}
+
+function render_service_activity(array $inventory): void {
+    $active = active_services($inventory['services'] ?? []);
+    $public = get_option('kvc_public_check', []);
+    $labels = [
+        'public' => 'Öffentlicher Seitenabruf', 'frontend' => 'Seitenausgabe', 'server' => 'Messendpunkt',
+        'header' => 'HTTP-Header', 'browser' => 'Browser-Meldung',
+    ];
+    ?>
+    <section class="kvc-panel">
+        <h2>Aktive Dienste · <?php echo count($active); ?></h2>
+        <p>Auch ein vor der Übertragung gesperrter Ladeversuch zählt als Einbindung. Zeitangaben werden höchstens einmal pro Stunde und Quelle aktualisiert.</p>
+        <?php if ($public) : ?>
+            <p><?php echo esc_html(sprintf('Automatischer Seitenabruf am %s · %d geprüft · %d fehlgeschlagen',
+                wp_date('d.m.Y H:i', $public['time']), $public['ok'], $public['failed'])); ?></p>
+        <?php endif; ?>
+        <?php if (!$active) : ?><p>Für die öffentliche Website liegen noch keine eindeutigen Einbindungen vor.</p><?php endif; ?>
+        <?php foreach ($active as $id => $service) :
+            $evidence = $inventory['evidence'][$id] ?? [];
+            $manual = isset(settings()['custom'][$id]);
+            ?>
+            <div class="kvc-check"><div>
+                <strong><?php echo esc_html($service['name'] . ' · ' . $service['category']); ?></strong>
+                <p><?php echo esc_html($service['provider'] . ' · ' . ($manual ? 'Eigene Angaben' : 'Automatisch angelegt')); ?></p>
+                <?php if ($evidence) : ?>
+                    <p><?php echo esc_html(implode(', ', array_intersect_key($labels, $evidence)) . ' · ' . wp_date('d.m.Y H:i', max($evidence))); ?></p>
+                <?php endif; ?>
+            </div>
+            <?php if (!$service['duration']) : ?><span class="review">Gesperrt · Angaben ergänzen</span>
+            <?php else : ?><span class="good"><?php echo $service['essential'] ? 'Erforderlich' : 'Im Dialog'; ?></span><?php endif; ?>
+            </div>
+        <?php endforeach; ?>
+    </section>
     <?php
 }

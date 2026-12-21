@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 0.12.0
+ * Version: 0.13.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -34,7 +34,7 @@ require_once __DIR__ . '/background.php';
 require_once __DIR__ . '/cloud.php';
 register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\stop_analysis');
 
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -77,14 +77,15 @@ function filter_page(string $html, int $phase): string {
     if ($html === '' || !preg_match('/<(?:!doctype\s+html|html|head|body)\b/i', $html)) {
         return $html;
     }
-    [$filtered, $seen, $unknown, $cookies, $storage] = filter_html($html);
+    [$filtered, $seen, $unknown, $cookies, $storage, $confirmed] = filter_html($html);
     if (!headers_sent()) {
         header_remove('Content-Length');
-        $seen += filter_cookies($cookies);
-        $seen += filter_link_headers($unknown);
+        $confirmed += filter_cookies($cookies);
+        $confirmed += filter_link_headers($unknown);
     }
-    $observed = record_findings($seen, $unknown, $cookies, $storage);
-    $active = active_services($observed);
+    // An admin toolbar avatar is not evidence of a public embedding.
+    $observed = record_findings(current_user_can('manage_options') ? [] : $confirmed, $unknown, $cookies, $storage);
+    $active = active_services($observed + $confirmed);
     return str_replace(CONTROL, controls($active), $filtered);
 }
 
@@ -178,7 +179,7 @@ add_action('send_headers', static function (): void {
     $seen = filter_cookies($cookies, false);
     $seen += filter_link_headers($hosts);
     if ($seen || $cookies || $hosts) {
-        record_findings($seen, $hosts, $cookies);
+        record_findings($seen, $hosts, $cookies, [], 'header');
     }
 }, PHP_INT_MAX);
 

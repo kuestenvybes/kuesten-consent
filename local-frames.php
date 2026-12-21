@@ -221,7 +221,7 @@ function inspect_frame_scripts(string $url, string $html, array &$result): void 
                 continue;
             }
             $assets[$asset] = true;
-            $response = wp_safe_remote_get($asset, [
+            $response = audit_get($asset, [
                 'timeout' => 3, 'redirection' => 0, 'limit_response_size' => 262144,
                 'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
             ]);

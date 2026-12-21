@@ -125,11 +125,20 @@ function resolve_embed(string $key, int $post_id, int $index): ?string {
     return $url && hash('sha256', $url) === $key ? $url : null;
 }
 
+function audit_get(string $url, array $args) {
+    $GLOBALS['kvc_auditing_embed'] = true;
+    try {
+        return wp_safe_remote_get($url, $args);
+    } finally {
+        unset($GLOBALS['kvc_auditing_embed']);
+    }
+}
+
 function read_embed(string $key, int $post_id, int $index): ?array {
     $url = resolve_embed($key, $post_id, $index);
     $response = null;
     if ($url) {
-        $response = wp_safe_remote_get($url, [
+        $response = audit_get($url, [
             'timeout' => 5, 'redirection' => 0, 'limit_response_size' => 524288,
             'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
             'headers' => ['Accept' => 'text/html'],

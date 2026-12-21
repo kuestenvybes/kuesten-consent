@@ -51,8 +51,8 @@ function record_curl_url(string $url, string $channel = 'curl'): void {
     $matches = match_url('https://' . $host . $path, $unknown);
     $id ??= array_key_first($matches);
     record_channel($channel, [$host => $id ?: '']);
-    if ($id) {
-        record_findings([$id => true], []);
+    if ($id && measurement_service($host, $path, $parts['query'] ?? '')) {
+        record_findings([$id => true], [], [], [], 'server');
     } elseif (measurement_candidate($path)) {
         record_channel('candidates', [$host => '']);
     }

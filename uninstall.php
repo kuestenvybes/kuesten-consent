@@ -3,6 +3,7 @@ defined('WP_UNINSTALL_PLUGIN') || exit;
 
 $cleanup = static function (): void {
     wp_clear_scheduled_hook('kvc_cloud_tick');
+    wp_clear_scheduled_hook('kvc_public_check');
     wp_clear_scheduled_hook('kvc_daily');
     wp_clear_scheduled_hook('kvc_continue');
     delete_option('kvc_cloud');
@@ -11,7 +12,7 @@ $cleanup = static function (): void {
     }
     global $wpdb;
     $wpdb->query('DROP TABLE IF EXISTS ' . $wpdb->prefix . 'kvc_receipts');
-    foreach (['script_hints', 'cloud_state', 'cloud_usage', 'cloud_hosts', 'cloud_pairs', 'curl_mode', 'replay_users', 'replay_runs', 'replay_lease', 'probe', 'retained', 'replay', 'probe_session', 'replay_report', 'icon', 'frame_html', 'frame_domains', 'frame_resources', 'wp_curl_attempt', 'wp_curl', 'local_frames', 'nested', 'frame_scan', 'retention', 'frames', 'candidates', 'network', 'curl', 'sources', 'browser', 'server', 'schema', 'settings', 'inventory', 'history', 'job', 'lock', 'error', 'erase'] as $key) {
+    foreach (['public_check', 'host_activity', 'script_hints', 'cloud_state', 'cloud_usage', 'cloud_hosts', 'cloud_pairs', 'curl_mode', 'replay_users', 'replay_runs', 'replay_lease', 'probe', 'retained', 'replay', 'probe_session', 'replay_report', 'icon', 'frame_html', 'frame_domains', 'frame_resources', 'wp_curl_attempt', 'wp_curl', 'local_frames', 'nested', 'frame_scan', 'retention', 'frames', 'candidates', 'network', 'curl', 'sources', 'browser', 'server', 'schema', 'settings', 'inventory', 'history', 'job', 'lock', 'error', 'erase'] as $key) {
         delete_option('kvc_' . $key);
     }
 };

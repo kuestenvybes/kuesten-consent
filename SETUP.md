@@ -2,10 +2,20 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.12.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-consent-0.13.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
+
+### Automatische Dienstbewertung
+
+Nach dem Update werden bisherige Funde ohne Zeitstempel neu bewertet. Besucher erhalten bei der neuen Pluginversion eine neue Auswahl. Die öffentliche Seitenausgabe, erkannte HTTP-Header, geeignete Messendpunkte und Browserberichte aktualisieren die aktiven Dienste. Ein erkannter Ladeversuch kann bereits vor dem Versand blockiert sein. Ein aktiver Eintrag belegt daher weder eine erfolgreiche Übertragung noch ein gesetztes Cookie.
+
+Zusätzlich prüft WP-Cron täglich die Startseite und wechselnd bis zu zwei öffentliche Beiträge, Seiten oder Produkte. Der Abruf bleibt auf dem eigenen Ursprung, ohne URL-Parameter, Anmeldecookies oder Weiterleitungen. Pro Seite werden höchstens 1 MiB HTML gelesen. Ein blockierter interner Abruf wird in der Diensteliste ausgewiesen. Dynamisches JavaScript wird dabei nicht ausgeführt.
+
+Nach 30 Tagen ohne neues Signal fällt ein automatisch geführter Dienst bei der nächsten Auswertung aus der aktiven Auswahl. Eigene Dienstdefinitionen bleiben aktiv. Änderungen an Katalogangaben bleiben für eine spätere Wiedererkennung gespeichert. Vorlagenwerte sind keine Messung der tatsächlichen Aufbewahrung beim Anbieter. Kontrolliere sie bei abweichenden Dienstkonfigurationen.
+
+Installierte Plugins, einfache Links, in Bibliotheken enthaltene API-Adressen und die lokale Skriptanalyse liefern Hinweise. Reine Zahlungs-, Mail-, Update- und Lizenz-APIs bekommen daraus keine automatische Host-Sperre. Unbekannte Browserziele bleiben zur Prüfung sichtbar. Hostnamen allein erlauben keine verlässliche Bestimmung des Zwecks oder der Empfänger. Eine Integration kann trotzdem datenschutzrechtlich relevant sein.
 
 ### Lokaler Standardbetrieb bei geschlossenem Backend
 
