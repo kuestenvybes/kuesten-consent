@@ -65,6 +65,7 @@ function runtime_script(): void {
         'data-config' => wp_json_encode([
             'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('kvc_runtime'),
+            'frameAudit' => current_user_can('manage_options') ? wp_create_nonce('kvc_local_frames') : null,
         ]),
     ]);
 }

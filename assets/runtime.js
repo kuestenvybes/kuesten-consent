@@ -161,6 +161,61 @@
     });
     frames.observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['src']});
 
+    // Look only at resource timing metadata from documents accessible to the administrator.
+    if (config.frameAudit) {
+        const observed = new WeakSet();
+        const submitted = new Set();
+        let queued = [];
+        let scheduled;
+
+        async function sendFrameHosts() {
+            scheduled = null;
+            const pairs = queued;
+            queued = [];
+            try {
+                await nativeFetch(config.endpoint, {
+                    method: 'POST', mode: 'same-origin', keepalive: true,
+                    body: new URLSearchParams({
+                        action: 'kvc_local_frames', _ajax_nonce: config.frameAudit,
+                        pairs: JSON.stringify(pairs)
+                    })
+                });
+            } catch {
+                // A later admin visit can repeat the scan.
+            }
+        }
+
+        function inspectFrame(frame) {
+            const child = frame.contentDocument;
+            if (!child || observed.has(child)) return;
+            observed.add(child);
+            const view = child.defaultView;
+            if (view?.PerformanceObserver) {
+                const observer = new view.PerformanceObserver(list => {
+                    for (const entry of list.getEntries()) {
+                        if (submitted.size >= 40) break;
+                        const url = new URL(entry.name, child.baseURI);
+                        if (!['http:', 'https:'].includes(url.protocol) || url.hostname === location.hostname ||
+                            submitted.has(url.hostname)) continue;
+                        submitted.add(url.hostname);
+                        queued.push(url.hostname);
+                        scheduled ??= setTimeout(sendFrameHosts, 400);
+                    }
+                });
+                observer.observe({type: 'resource', buffered: true});
+            }
+            watchChildren(child);
+        }
+
+        function watchChildren(doc) {
+            doc.addEventListener('load', event => {
+                if (event.target?.tagName === 'IFRAME') inspectFrame(event.target);
+            }, true);
+            for (const frame of doc.querySelectorAll('iframe')) inspectFrame(frame);
+        }
+        watchChildren(document);
+    }
+
     // Observe other resource loaders after the fact. These entries are evidence, not a blocking hook.
     if (window.PerformanceObserver) {
         const observer = new PerformanceObserver(list => {

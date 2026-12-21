@@ -130,6 +130,7 @@ add_action('admin_post_kvc_export', static function (): void {
     header('Content-Disposition: attachment; filename="kuesten-consent-' . gmdate('Y-m-d') . '.json"');
     echo wp_json_encode([
         'version' => VERSION, 'generated' => gmdate('c'), 'policy' => policy_version(),
+        'local_frames' => get_option('kvc_local_frames', []),
         'frame_scan' => get_option('kvc_frame_scan', []),
         'sources' => get_option('kvc_sources', []),
         'channels' => array_map(static fn($channel) => get_option('kvc_' . $channel, []), array_combine(array_keys(channels()), array_keys(channels()))),

@@ -9,8 +9,10 @@ function frame_scanner_enabled(): bool {
 
 function frame_scan_request(): void {
     $provided = $_SERVER['HTTP_X_KVC_SCANNER'] ?? '';
-    if (!frame_scanner_enabled() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' ||
-        !hash_equals(KVC_FRAME_TOKEN, $provided)) {
+    $desktop = is_user_logged_in() && current_user_can('manage_options') &&
+        check_ajax_referer('kvc_desktop', '_ajax_nonce', false);
+    $worker = frame_scanner_enabled() && hash_equals(KVC_FRAME_TOKEN, $provided);
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || (!$desktop && !$worker)) {
         wp_send_json_error(null, 403);
     }
     if (isset($_POST['targets'])) {
@@ -53,6 +55,7 @@ function frame_scan_request(): void {
         $targets[$pair[1]] = array_key_first($matches) ?? '';
     }
     update_option('kvc_frame_scan', [
+        'source' => $desktop ? 'Browser-Erweiterung' : 'Chromium-Worker',
         'time' => time(), 'pages' => $report['pages'], 'failed' => $report['failed'],
         'pairs' => $report['pairs'], 'limited' => !empty($report['limited']),
     ], false);
@@ -67,23 +70,59 @@ add_action('wp_ajax_kvc_frame_scan', __NAMESPACE__ . '\\frame_scan_request');
 
 function frame_scan_status(): array {
     $scan = get_option('kvc_frame_scan', []);
-    if (!frame_scanner_enabled()) {
-        return [false, 'Scanner noch nicht verbunden. KVC_FRAME_TOKEN konfigurieren und Chromium-Worker starten.'];
-    }
     if (!$scan) {
-        return [false, 'Erster Browserbericht steht aus.'];
+        return [false, 'Noch kein Bericht für isolierte Frames. Im Healthcheck die lokale Browser-Erweiterung starten.'];
     }
     $ok = $scan['pages'] && !$scan['failed'] && !$scan['limited'] && time() - $scan['time'] < 36 * HOUR_IN_SECONDS;
     $label = sprintf('%s · %d Seiten geladen · %d fehlgeschlagen · %d Verbindungen',
         wp_date('d.m.Y H:i', $scan['time']), $scan['pages'], $scan['failed'], count($scan['pairs']));
-    return [(bool) $ok, $label . ($scan['limited'] ? ' · Scanlimit erreicht' : '')];
+    return [(bool) $ok, ($scan['source'] ?? 'Chromium-Worker') . ' · ' . $label . ($scan['limited'] ? ' · Scanlimit erreicht' : '')];
 }
 
 function render_frame_scan(): void {
     [, $message] = frame_scan_status();
     echo '<p>' . esc_html($message) . '</p>';
-    echo '<p>Der Scanner beobachtet geladene Frames in einem frischen Browser ohne Einwilligung. Gesperrte oder erst nach Interaktion geladene Frames können fehlen.</p>';
+    echo '<p>Beim Besuch als Administrator erfasst das Plugin automatisch externe Zielhosts in zugänglichen Frames der eigenen Website.</p>';
+    echo '<div id="kvc-desktop" data-nonce="' . esc_attr(wp_create_nonce('kvc_desktop')) . '" data-endpoint="' . esc_url(admin_url('admin-ajax.php')) . '">';
+    echo '<p>Im Webhosting genügt die lokale <a href="https://github.com/kuestenvybes/kuesten-consent/blob/main/SETUP.md">Browser-Erweiterung</a>. Klicke hier im Healthcheck auf ihr Symbol in der Browserleiste. Die Prüfung öffnet öffentliche Seiten in einem eigenen Tab mit deiner aktuellen Browsersitzung. Gesperrte Frames und Inhalte nach einem Klick können fehlen.</p>';
+    echo '<output role="status"></output></div>';
+    $local = get_option('kvc_local_frames', []);
+    if ($local) {
+        echo '<h3>Direkt im Browser erkannte Frame-Verbindungen</h3>';
+        foreach ($local as [$source, $target]) {
+            echo '<div class="kvc-check"><strong>' . esc_html($source) . '</strong> → <span>' . esc_html($target) . '</span></div>';
+        }
+    }
+    echo '<h3>Letzter Scan isolierter Frames</h3>';
     foreach (get_option('kvc_frame_scan', [])['pairs'] ?? [] as [$source, $target]) {
         echo '<div class="kvc-check"><strong>' . esc_html($source) . '</strong> → <span>' . esc_html($target) . '</span></div>';
     }
 }
+
+add_action('wp_ajax_kvc_local_frames', static function (): void {
+    check_ajax_referer('kvc_local_frames');
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error(null, 403);
+    }
+    $raw = wp_unslash($_POST['pairs'] ?? '');
+    $hosts = is_string($raw) && strlen($raw) <= 12000 ? json_decode($raw, true) : null;
+    if (!is_array($hosts) || count($hosts) > 40) {
+        wp_send_json_error(null, 400);
+    }
+    $source = wp_parse_url(home_url(), PHP_URL_HOST);
+    $pairs = [];
+    $targets = [];
+    foreach ($hosts as $host) {
+        if (!is_string($host) || strlen($host) > 253 || !preg_match('/^[a-z0-9][a-z0-9.-]*$/D', $host) || $host === $source) {
+            continue;
+        }
+        $pairs[$host] = [$source, $host];
+        $unknown = [];
+        $targets[$host] = array_key_first(match_url('https://' . $host . '/', $unknown)) ?? '';
+    }
+    if ($pairs) {
+        update_option('kvc_local_frames', array_slice($pairs + get_option('kvc_local_frames', []), 0, 100, true), false);
+        record_channel('nested', $targets);
+    }
+    wp_send_json_success();
+});

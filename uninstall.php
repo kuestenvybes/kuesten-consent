@@ -9,7 +9,7 @@ $cleanup = static function (): void {
     }
     global $wpdb;
     $wpdb->query('DROP TABLE IF EXISTS ' . $wpdb->prefix . 'kvc_receipts');
-    foreach (['nested', 'frame_scan', 'retention', 'frames', 'candidates', 'network', 'curl', 'sources', 'browser', 'server', 'schema', 'settings', 'inventory', 'history', 'job', 'lock', 'error', 'erase'] as $key) {
+    foreach (['wp_curl_attempt', 'wp_curl', 'local_frames', 'nested', 'frame_scan', 'retention', 'frames', 'candidates', 'network', 'curl', 'sources', 'browser', 'server', 'schema', 'settings', 'inventory', 'history', 'job', 'lock', 'error', 'erase'] as $key) {
         delete_option('kvc_' . $key);
     }
 };

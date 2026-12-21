@@ -30,7 +30,11 @@ function observe_curl($handle): void {
     if (!$handle instanceof \CurlHandle) {
         return;
     }
-    $parts = wp_parse_url((string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL));
+    record_curl_url((string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL));
+}
+
+function record_curl_url(string $url, string $channel = 'curl'): void {
+    $parts = wp_parse_url($url);
     if (!isset($parts['host']) || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)) {
         return;
     }
@@ -46,12 +50,42 @@ function observe_curl($handle): void {
     $unknown = [];
     $matches = match_url('https://' . $host . $path, $unknown);
     $id ??= array_key_first($matches);
-    record_channel('curl', [$host => $id ?: '']);
+    record_channel($channel, [$host => $id ?: '']);
     if ($id) {
         record_findings([$id => true], []);
     } elseif (measurement_candidate($path)) {
         record_channel('candidates', [$host => '']);
     }
+}
+
+// WordPress passes the selected transport handle before sending and the actual URL on completion.
+add_action('http_api_curl', static function ($handle, $args, $url): void {
+    if ($handle instanceof \CurlHandle && is_string($url)) {
+        record_curl_url($url, 'wp_curl_attempt');
+    }
+}, 10, 3);
+
+add_action('requests-curl.after_request', static function ($headers, $info = null): void {
+    if (is_array($info) && is_string($info['url'] ?? null)) {
+        record_curl_url($info['url'], 'wp_curl');
+    }
+}, 10, 2);
+
+// Drop-in integration for plugins using PHP cURL directly on shared hosting.
+function monitored_curl_exec(\CurlHandle $handle): string|bool {
+    try {
+        return curl_exec($handle);
+    } finally {
+        capture_native_curl($handle);
+    }
+}
+
+function monitored_curl_multi_info_read(\CurlMultiHandle $multi, ?int &$queued = null): array|false {
+    $result = curl_multi_info_read($multi, $queued);
+    if (isset($result['handle']) && $result['handle'] instanceof \CurlHandle) {
+        capture_native_curl($result['handle']);
+    }
+    return $result;
 }
 
 // Called by the optional Zend observer after a transfer. Never change the caller's result.
@@ -181,6 +215,7 @@ function source_hosts(): array {
 
 function channels(): array {
     return ['browser' => 'Browser', 'server' => 'WordPress HTTP', 'curl' => 'cURL-Laufzeit',
+        'wp_curl_attempt' => 'WordPress cURL · gestartet', 'wp_curl' => 'WordPress cURL · Antwort',
         'frames' => 'Frame', 'nested' => 'Frame-intern', 'candidates' => 'Möglicher Messpfad', 'network' => 'Netzwerkprotokoll'];
 }
 
@@ -188,9 +223,10 @@ function render_transport(): void {
     $sources = get_option('kvc_sources', []);
     ?>
     <section class="kvc-panel">
-        <h2>Direkte cURL-Aufrufe</h2>
+        <h2>cURL im Webhosting</h2>
+        <p><?php echo function_exists('curl_exec') ? 'WordPress-cURL-Beobachtung aktiv. Transportstarts und Antworten erscheinen getrennt unter „Externe Verbindungen“.' : 'Die PHP-cURL-Funktion ist nicht verfügbar.'; ?></p>
         <p><?php echo curl_observer() ? (extension_loaded('kvc_curl') ? 'Nativer KVC-Beobachter aktiv · curl_exec und abgeschlossene Multi-Handles über curl_multi_info_read.' : 'OpenTelemetry für curl_exec aktiv.') :
-            'Quellcode-Analyse verfügbar. Laufzeitbeobachtung erfordert PHP ab 8.2 und die Erweiterung kvc_curl oder OpenTelemetry.'; ?></p>
+            'Direkte PHP-Aufrufe außerhalb der WordPress-HTTP-API werden zur Laufzeit erfasst, wenn die Integration den mitgelieferten cURL-Adapter nutzt. Sonst liefert der Quellcode-Scan Hinweise.'; ?></p>
         <p>Die Analyse berücksichtigt aktive Plugins und Themes. Fundstellen zeigen mögliche Aufrufe, auch in Bibliotheken und Kommentaren.</p>
         <?php if (!$sources) : ?><p>Für die erste Auswertung die Analyse starten.</p><?php else : ?>
             <p><?php echo count($sources); ?> Komponenten · <?php echo array_sum(array_column($sources, 'files')); ?> PHP-Dateien ·
