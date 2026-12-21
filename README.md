@@ -1,0 +1,111 @@
+# Küsten Consent
+
+WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
+
+## Version 0.6.0
+
+Der Chromium-Scanner erfasst Verbindungen aus isolierten Frames, einschließlich verschachtelter Frames, und übermittelt die Hostpaare automatisch an den Healthcheck. Die mitgelieferte PHP-Erweiterung kvc_curl ermöglicht Laufzeitbeobachtung unabhängig von OpenTelemetry. Beide Komponenten benötigen eine einmalige Einrichtung außerhalb von WordPress.
+
+[Installierbares WordPress-ZIP](dist/kuesten-consent-0.6.0.zip) · [Browser-Scanner und PHP-Erweiterung einrichten](SETUP.md)
+
+## Einwilligungsregister ab 0.4.0
+
+Unter **Einstellungen → Küsten Consent → Einwilligungsregister** sehen Administratoren die Entscheidungen dieser Website. Besucher finden ihre Beleg-ID unter **Mein letzter Beleg** im Dialog. Die Suche zeigt den Beleg und seinen direkten Nachfolger. Der Vorgänger ist verlinkt, solange er noch im Register steht. Die Verbindung endet, wenn das zugehörige Cookie gelöscht wird oder abläuft. Die ID belegt eine Browserentscheidung und identifiziert keine natürliche Person.
+
+Beim Update wird eine eigene Tabelle mit dem WordPress-Präfix und dem Namen kvc_receipts erstellt. Bestehende Auswahlen aus 0.3.0 werden erneut abgefragt. Für den Dialog und die Berichte müssen Frontend und admin-ajax.php über denselben Ursprung erreichbar sein. Das Plugin benötigt Schreibrechte für seine Datenbanktabelle. Ohne erfolgreichen Registereintrag wird keine neue Freigabe erteilt. Bei fehlgeschlagener Übermittlung eines Widerrufs wird der lokale Verweis entfernt. Ein solcher Ausfall kann eine Lücke im Register hinterlassen.
+
+Jede gespeicherte Entscheidung erhält eine zufällige Beleg-ID. Die Tabelle enthält den Hash des zufälligen Cookie-Verweises, den vorherigen Beleg, die Serverzeit, die Auswahl, die geänderten Freigaben, Plugin- und Informationsversion sowie eine Kopie der Dienstangaben inklusive Link zur Datenschutzerklärung. Inhalt und Änderungen der verlinkten Seite separat archivieren. IP-Adressen und User-Agent werden im Register nicht erfasst. Der allgemeine Healthcheck-Export enthält keine Einzelbelege.
+
+Unter **Dienste & Einstellungen → Website-Einstellungen → Belege aufbewahren** sind 1 bis 3650 Tage wählbar. Standard sind 365 Tage ab der jeweiligen Entscheidung. Eine Änderung gilt auch für vorhandene Belege und löst eine neue Auswahl aus. Die Gültigkeit der Browserauswahl ist auf den kürzeren Zeitraum aus Belegfrist und 180 Tagen begrenzt. Bereits gelöschte Belege lassen sich durch Verlängern der Frist nicht zurückholen. WP-Cron löscht ältere Einträge im täglichen Lauf. Den Zeitraum mit der eigenen Nachweis- und Löschpraxis abgleichen und die Datenschutzerklärung aktualisieren. Bei Ausfall des Zeitplans verzögert sich die Bereinigung.
+
+## Browser- und Servererkennung
+
+Das lokal geladene Laufzeitskript prüft nach seinem Start typische URL-Zuweisungen für Skripte, Bilder, Frames und weitere Ressourcen sowie fetch, XMLHttpRequest und sendBeacon. Passende gesperrte Ressourcen werden vor der Anfrage abgefangen. PerformanceObserver erkennt weitere Ressourcen erst nach dem Abruf. Bei dynamisch neu erkannten Diensten aktualisiert ein Neuladen die Auswahl. Abweichende Ladeverfahren, Browser-Erweiterungen, isolierte Frames und Optimierungsplugins können die Erkennung beeinflussen. Das Laufzeitskript von verzögertem Laden ausnehmen.
+
+Clientberichte übermitteln bis zu 40 Host- und Dienstkombinationen pro Dokument an die eigene WordPress-Installation. Sie sind unbestätigte Hinweise und können manipuliert werden. Der Healthcheck führt pro Kanal bis zu 100 Hosts. Die Erkennung speichert Hostnamen und Dienstzuordnungen, keine URL-Pfade, Abfrageparameter oder Anfragetexte. Auch Hostnamen können personenbezogene Bestandteile enthalten. Unbekannte Ziele werden zur Prüfung angezeigt. Eine eigene Regel unter **Dienste & Einstellungen** wirkt auch auf passende Aufrufe der WordPress-HTTP-API.
+
+Der Serverfilter prüft nach Beginn von init ausgehende WordPress-HTTP-API-Aufrufe über pre_http_request. Er berücksichtigt typische Google-Analytics-Messpfade, Meta Conversions API, TikTok Events API und Matomo. Erkannte Messendpunkte werden ohne zugeordnete Einwilligung mit WP_Error abgebrochen, auch in Hintergrundjobs ohne Besuchercookie. Bei geteilten API-Hosts möglichst enge Pfadregeln wählen. Direkte cURL-Aufrufe, andere HTTP-Clients und externe Trackingserver brauchen gesonderte Integrationen.
+
+## Erweiterte Erkennung
+
+- **Direkte cURL-Aufrufe** werden bei der manuellen und täglichen Inhaltsanalyse als Quellcode-Hinweise in aktiven Plugins und Themes erfasst. Der Scanner zählt PHP-Dateien mit typischen Funktionsaufrufen und extrahiert direkt angegebene HTTP-Hosts aus curl_init und CURLOPT_URL. Er führt den untersuchten Code nicht aus. Zusammengesetzte URLs, Kommentare und ungenutzte Bibliotheken können zu fehlenden oder zusätzlichen Hinweisen führen. Pro Komponente gelten Grenzen von 10.000 Einträgen, 2.500 PHP-Dateien und rund 24 MB. Einzeldateien über 1 MiB und verschachtelte symbolische Links werden übersprungen.
+- **Laufzeitbeobachtung** verwendet bevorzugt die PHP-Erweiterung kvc_curl, alternativ OpenTelemetry. Der Healthcheck zeigt den Zustand an. Direkte cURL-Integrationen prüfen die Auswahl vor dem Versand über die PHP-Funktion allowed. [Einrichtung und Grenzen](SETUP.md)
+- **Externe Messserver** werden zusätzlich an charakteristischen Pfaden erkannt. Ein auf eine eigene Domain geleiteter Analytics-Aufruf mit passendem collect-Pfad und G-Messkennung wird Analytics zugeordnet. Uneindeutige Messpfade erscheinen als Hinweise zur Prüfung. Erfasst wird das sichtbare Ziel. Die weitere Übermittlung hinter einem Proxy ist nur dort überprüfbar.
+- **Isolierte Frames** werden im HTML und beim dynamischen Einfügen anhand ihrer Zieladresse erkannt. Der separat eingerichtete Browser-Scanner erfasst intern gestartete HTTP-Anfragen und meldet die Hostpaare automatisch. Die zusätzliche HAR-Auswertung bleibt optional. [Einrichtung und Grenzen](SETUP.md)
+
+## Healthcheck und Verlauf
+
+Unter **Einstellungen → Küsten Consent** zeigt der Healthcheck 14 technische Prüfungen. Die Inhaltsanalyse läuft täglich über WP-Cron und lässt sich manuell starten. Der erste Lauf ist eine Minute nach der Initialisierung fällig. Bei deaktiviertem WP-Cron braucht es einen externen Zeitplan oder den manuellen Start. Der Scanner untersucht je Paket zehn veröffentlichte, ungeschützte Inhalte öffentlicher Beitragstypen, ausgenommen Anhänge. Shortcodes, externe Skripte und Interaktionen werden dabei nicht ausgeführt.
+
+Der Verlauf vergleicht die letzten 30 abgeschlossenen Inhaltsscans. Die Diensteliste sammelt zusätzlich Treffer aus dem ausgelieferten Frontend und Plugin-Hinweise. Bei entfernten Diensten die gesammelten Beobachtungen unter **Dienste & Einstellungen** leeren und erneut scannen. Der JSON-Bericht enthält technische Prüfungen, Dienstkonfigurationen, Inventar und Verlauf. Er dient zur technischen Dokumentation. Pro Inventartyp bleiben bis zu 100 Einträge gespeichert. Cookie-Werte werden nicht im Inventar abgelegt.
+
+Unter **Dienste & Einstellungen** lässt sich die Datenlöschung pro Website einschalten und speichern. Standardmäßig bleiben die Daten erhalten. Beim Löschen über WordPress entfernt der aktivierte Schalter die Plugin-Optionen samt Regeln, Inventar, Verlauf, Arbeitsstand und der lokalen Belegtabelle. Die Deaktivierung stoppt geplante Aufgaben. Cookies auf Besuchergeräten laufen separat ab. Bereits exportierte Dateien und Sicherungen liegen außerhalb der WordPress-Deinstallation.
+
+## Einrichtung
+
+1. ZIP unter **Plugins → Installieren → Plugin hochladen** installieren und aktivieren. Vorhandene Consent-Plugins auf der Testinstallation deaktivieren, damit nur ein Banner und ein Regelsatz greifen.
+2. In einem frischen, ausgeloggten Browser Startseite, Beiträge, Landingpages, Kontakt, Shop und Checkout aufrufen. Unter **Einstellungen → Küsten Consent** erscheinen Beobachtungen aus dem tatsächlich generierten Frontend sowie Hinweise auf passende aktive Plugins. Die Erkennung erfolgt während der Seitenaufrufe und benötigt keinen externen Scanner.
+3. Ungeprüfte Hosts sowie Browser-Netzwerk, Cookies und weiteren Browserspeicher prüfen. Für optionale Einbindungen ohne Katalogregel einen eigenen Dienst anlegen. Erkannte Katalogdienste stehen mit ihren voreingestellten Angaben direkt zur Auswahl. Prüfe in den aufklappbaren Dienstkarten die Angaben gegen deine konkrete Einbindung und korrigiere Abweichungen. Google Tag Manager bleibt bis zur Einrichtung seiner Container-Angaben gesperrt, weil seine nachgeladenen Tags die tatsächliche Verarbeitung bestimmen.
+4. Eine veröffentlichte Datenschutzerklärung verknüpfen. Bei Änderungen der dort beschriebenen Verarbeitung den Informationsstand im Plugin erhöhen. Neue oder geänderte Angaben lösen eine erneute Auswahl aus. Der Browser hält für bis zu 180 Tage einen zufälligen Verweis auf die Auswahl. Das ist die Voreinstellung dieses Plugins.
+5. Die Testmatrix unten auf der Zielinstallation durchgehen. HTML-Seitencaches und CDN-HTML-Caches müssen die WordPress-Antwort mit der Auswahl pro Browser erzeugen lassen. Vorhandene HTML-Cacheeinträge nach der Aktivierung leeren. Dieses Plugin sendet für reguläre HTML-Seiten auf seiner WordPress-Ausführungsebene `Cache-Control: private, no-store`. Caches vor WordPress müssen separat konfiguriert werden.
+
+Der dauerhaft sichtbare Schalter **Datenschutzeinstellungen** ermöglicht Widerruf und Änderung. Der Shortcode `[kuesten_consent]` setzt einen zusätzlichen Schalter in einen Shortcode-Block, etwa im Footer.
+
+## Eigene Dienste und Katalogdetails
+
+Erkannte Katalogdienste werden über ihre Formularfelder bearbeitet. Über „Dienst hinzufügen“ oder „Als Dienst einrichten“ öffnet sich der Regeleditor. Ohne JavaScript steht ein JSON-Feld zur Verfügung. Namen, Zwecke, Empfänger und Zeitangaben sind Muster und müssen zur konkreten Einbindung passen.
+
+```json
+[
+  {
+    "id": "videodienst",
+    "name": "Videodienst",
+    "category": "Externe Medien",
+    "provider": "Beispiel GmbH",
+    "purpose": "Videos auf Produktseiten anzeigen",
+    "duration": "Sitzungscookie bis zum Schließen des Browsers",
+    "recipients": "Beispiel GmbH",
+    "privacy": "https://video.example.com/datenschutz",
+    "hosts": ["video.example.com/embed"],
+    "cookies": ["videodienst_session"]
+  }
+]
+```
+
+- Optionale Hostregeln treffen den Host und seine Subdomains. Ein Pfad schränkt die Regel auf den Pfad und darunterliegende Pfadsegmente ein. `cookies` beschreibt bekannte optionale First-Party-Cookies. Ein abschließendes `*` erlaubt ein Präfixmuster. Wähle enge Präfixe.
+- Kategorie **Erforderlich** erzeugt eine Ausnahme für einen **exakten** Host und Pfad. Trage unter `purpose` ein, welcher ausdrücklich gewünschte Vorgang die Ressource unbedingt benötigt. Solche Ausnahmen setzen keine eigenen Cookie-Regeln. Bei Bedarf die Ausnahme für den konkreten Vorgang bereits in der Integration begrenzen.
+- Vorhandene WordPress-Anmelde-, Passwortschutz-, WooCommerce-Sitzungs- und Warenkorbcookies werden von der Cookie-Filterung ausgenommen. WooCommerce-Bestellzuordnung hat eine eigene optionale Regel. Weitere WooCommerce-Funktionen und ihre tatsächliche Cookie-Nutzung müssen separat geprüft werden.
+- Für HTML-Einbindungen mit lokalem oder abweichendem Skriptpfad kann am unterstützten Ressourcentag `data-kvc-requires="videodienst"` gesetzt werden. Mehrere IDs können durch Leerzeichen getrennt werden. Eigene PHP-Integrationen können `function_exists('Kueste\Consent\allowed') && \Kueste\Consent\allowed('videodienst')` prüfen, bevor sie optionale Skripte oder Cookies auslösen.
+
+## Abdeckung
+
+Der Katalog enthält Regeln für Google Analytics, Google Tag Manager, Google Ads, Meta Pixel, Matomo, Microsoft Clarity, Hotjar, TikTok Pixel, YouTube, Vimeo, Google Maps, Google Fonts und WooCommerce-Bestellzuordnung. Die HTML-Prüfung arbeitet vor dem Rendern im Browser. Sie berücksichtigt bekannte Skripte, Inline-Signaturen, Einbettungen, Pixel und Ressourcenhinweise. Eine zweite Prüfung berücksichtigt zu blockierten WordPress-Skripten gehörende Inline-Skripte. Bei einem Widerruf wird die Seite neu geladen und ein Teil bekannter eigener Cookies für die Pfade `/` und den WordPress-Frontendpfad gelöscht.
+
+Der Scanner sammelt Dienst-IDs und maximal 100 externe Hostnamen. Diese Liste enthält auch Hinweise aus Inline-Code und kann Fehlalarme enthalten. Unbekannte Hosts bleiben bis zur Regelkonfiguration unverändert. Für native Netzwerkclients außerhalb der WordPress-HTTP-API, Drittanbieter-Frames, Worker, HTTP-Early-Hints außerhalb von PHP und vorgeschaltete Caches sind eigene Prüfungen erforderlich. GTM-Container müssen intern so konfiguriert sein, dass jedes nachgeladene Tag seine eigene zweckbezogene Freigabe respektiert. Der Schalter für den Container allein trennt keine darin enthaltenen Tags. Fremde Cookies, abweichende Cookie-Domains und -Pfade sowie Local Storage von Dritten können beim Widerruf nicht von diesem Plugin pauschal gelöscht werden.
+
+## Rechtsgrundlagen und Nachweis
+
+- Art. 5 Abs. 3 ePrivacy-Richtlinie und in Deutschland § 25 TDDDG verlangen für optionale Zugriffe auf die Endeinrichtung eine vorherige Einwilligung. Die Ausnahme für einen ausdrücklich gewünschten Dienst setzt unbedingte Erforderlichkeit voraus. Die anschließende Verarbeitung personenbezogener Daten ist gesondert nach der DSGVO zu beurteilen. [ePrivacy-Richtlinie](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A02002L0058-20091219) · [§ 25 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html) · [EDPB zum technischen Anwendungsbereich](https://www.edpb.europa.eu/documents/guideline/guidelines-22023-on-technical-scope-of-art-53-of-eprivacy-directive_en)
+- Der Dialog enthält gleichwertige Schaltflächen für Ablehnung und Zustimmung, keine vorausgewählten optionalen Einwilligungen und einen dauerhaften Einstieg für Änderungen. Vor der Freigabe sind verständliche Zweck-, Empfänger- und Laufzeitangaben zur konkreten Einbindung erforderlich. [Art. 4 Nr. 11 und Art. 7 DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A32016R0679) · [EuGH, Planet49](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A62017CJ0673) · [EDPB Cookie Banner Taskforce](https://www.edpb.europa.eu/system/files/documents/2023-01/edpb_20230118_report_cookie_banner_taskforce_en.pdf)
+- Die Website speichert Zeitpunkt, Informationsstand, Dienstangaben und Entscheidung im zentralen Register. Für Art. 7 Abs. 1 DSGVO muss der Verantwortliche seine konkrete Nachweisführung (einschließlich der angezeigten Informationsstände und gegebenenfalls individueller Nachweise) festlegen.
+- Der Digital Omnibus wird unter 2025/0360/COD als Gesetzgebungsvorschlag geführt. [EU-Gesetzgebungsverfahren](https://eur-lex.europa.eu/procedure/EN/2025_360)
+
+## Testmatrix für die Zielinstallation
+
+| Zustand | Erwartung |
+| --- | --- |
+| Erstbesuch, noch keine Auswahl | Bekannte optionale Ressourcen fehlen in Netzwerkanfragen und speichern keine Cookies. |
+| Alles ablehnen oder Dialog schließen | Optionale Dienste bleiben gesperrt. Ablehnung bleibt nach dem Neuladen gespeichert. |
+| Eine Auswahl speichern | Nur die für diesen Dienst vorgesehenen Ressourcen werden freigegeben. |
+| Einwilligung widerrufen | Auf dem neu geladenen Dokument werden widerrufene Dienste nicht geladen. Bekannte abdeckbare First-Party-Cookies werden entfernt. |
+| Anmeldung, Warenkorb, Checkout, Zahlung | Die ausdrücklich genutzten Funktionen bleiben ohne optionale Zustimmung nutzbar. |
+| Neue Einbindung, wechselnde Formulare, Consent über Cache/CDN, Desktop und Mobilgeräte | Tatsächliche Netzwerkanfragen und Speicherzugriffe entsprechen der Auswahl. Datenschutzerklärung und Schalter bleiben erreichbar. |
+
+
+## Quellen zu ausgewählten Katalogwerten
+
+Die Angaben im Katalog beziehen sich auf typische Browser-Speichertechniken. Die tatsächlich eingesetzten Cookies, Speicherwerte und die Aufbewahrung verarbeiteter Daten hängen von der jeweiligen Einbindung ab.
+
+- [Google-Dienste und Cookie-Nutzung](https://policies.google.com/technologies/cookies?hl=de) · [Google Analytics, Konfigurationsreferenz](https://developers.google.com/analytics/devguides/collection/ga4/reference/config) · [Google Fonts FAQ](https://developers.google.com/fonts/faq/privacy)
+- [Matomo Cookie-Laufzeiten](https://matomo.org/faq/general/faq_146/) · [Microsoft Clarity Cookie-Liste](https://learn.microsoft.com/en-gb/clarity/setup-and-installation/cookie-list) · [Hotjar Cookie-Dokumentation](https://docs.contentsquare.com/en/web/cookies)
+- [TikTok Pixel Cookies](https://ads.tiktok.com/resources/help/article/using-cookies-with-tiktok-pixel) · [Vimeo Player Cookies](https://help.vimeo.com/hc/en-us/articles/26080940921361-Vimeo-Player-Cookies) · [WooCommerce Bestellzuordnung](https://woocommerce.com/document/order-attribution-tracking/)

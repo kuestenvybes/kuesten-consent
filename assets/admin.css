@@ -1,0 +1,61 @@
+.kvc-admin {
+    --ink: #122f35;
+    --line: #dce5e5;
+    --accent: #096851;
+    color: var(--ink);
+    max-width: 1140px;
+    margin-top: 30px;
+    font: 14px/1.5 system-ui, sans-serif;
+}
+.kvc-admin h1, .kvc-admin h2 { color: inherit; letter-spacing: -.025em; font-weight: 680; }
+.kvc-admin h1 { font-size: 30px; }
+.kvc-admin h2 { margin: 0 0 16px; font-size: 19px; line-height: 1.25; }
+.kvc-admin nav { display:flex; flex-wrap:wrap; gap: 8px 24px; border-bottom: 1px solid #cad6d6; margin: 12px 0 22px; }
+.kvc-admin nav a { padding: 10px 0; color:#405c62; font-weight:600; text-decoration:none; }
+.kvc-admin nav a[aria-current], .kvc-admin nav a:hover { color:var(--accent); box-shadow:inset 0 -3px var(--accent); }
+.kvc-hero {
+    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
+    padding:clamp(22px,4vw,42px); color:white; border-radius:20px;
+    background: radial-gradient(ellipse at 98% 140%,#298c77,transparent 58%),linear-gradient(115deg,#112f3a,#104c4b);
+}
+.kvc-hero h2 { font-size:clamp(24px,3vw,34px); margin-bottom:10px; }
+.kvc-hero p { color:#daefec; max-width:58ch; font-size:15px; margin:0 12px 12px 0; }
+.kvc-hero output { flex-basis:100%; }
+.kvc-tools { display:grid; gap:12px; text-align:center; }
+.kvc-tools a { color:white; }
+.kvc-tools button, .kvc-admin .button-primary {
+    border:0; border-radius:10px; background:#b9f4d8; color:#0d4036;
+    padding:12px 22px; font:650 14px/1.45 system-ui; cursor:pointer;
+}
+.kvc-tools button:hover { background:white; }
+.kvc-tools button:disabled { opacity:.65; cursor:progress; }
+.kvc-metrics,.kvc-columns { display:grid; gap:16px; grid-template-columns:repeat(3,1fr); margin:18px 0; }
+.kvc-columns { grid-template-columns:1.55fr 1fr; align-items:start; }
+.kvc-panel,.kvc-metrics>div,.kvc-admin details,.kvc-admin form>.form-table {
+    padding:22px; background:white; border:1px solid var(--line); border-radius:16px; box-shadow:0 3px 6px #152d3705;
+}
+.kvc-metrics strong { display:block; font-size:32px; font-weight:630; letter-spacing:-.04em; }
+.kvc-check { display:flex; justify-content:space-between; gap:12px; align-items:start; padding:15px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.kvc-check p { margin:3px 0 0; color:#566c71; }
+.kvc-check span { padding:4px 11px; border-radius:20px; font-size:12px; font-weight:650; }
+.kvc-check .good { color:#115846; background:#dcf6e8; }
+.kvc-check .review { color:#794409; background:#fff0d4; }
+.kvc-admin details { margin-bottom:10px; padding:16px 20px; }
+.kvc-admin summary { cursor:pointer; }
+.kvc-admin form h2,.kvc-admin>.kvc-panel { margin-top:24px; }
+.kvc-admin .button-primary { background:var(--accent); color:white; }
+.kvc-admin .form-table th { padding-left:16px; }
+.kvc-admin .kvc-delete { display:flex; gap:10px; align-items:center; margin:18px 0; padding:18px; border:1px solid #dec8bb; background:#fffaf6; border-radius:14px; }
+.kvc-delete input[type=checkbox] { margin:0; }
+@media(max-width:800px) {
+    .kvc-columns { grid-template-columns:1fr; }
+    .kvc-metrics { gap:6px; font-size:12px; }
+    .kvc-metrics>div { padding:10px; }
+    .kvc-admin .form-table td { padding-inline:16px; }
+}
+.kvc-editor { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:14px; margin:18px 0; }
+.kvc-editor label { font-weight:600; }
+.kvc-editor input,.kvc-editor select { display:block; width:100%; max-width:none; margin-top:5px; font-weight:400; }
+.kvc-admin [hidden] { display:none !important; }
+.kvc-search { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:24px 0; }
+.kvc-admin .kvc-tools a.button { color:var(--accent); }

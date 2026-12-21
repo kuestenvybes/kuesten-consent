@@ -1,0 +1,187 @@
+<?php
+/**
+ * Plugin Name: Küsten Consent
+ * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
+ * Version: 0.6.0
+ * Requires at least: 6.7
+ * Requires PHP: 8.1
+ * Author: Küstenvybes
+ * License: GPL-2.0-or-later
+ */
+
+namespace Kueste\Consent;
+
+defined('ABSPATH') || exit;
+
+require_once __DIR__ . '/catalog.php';
+require_once __DIR__ . '/settings.php';
+require_once __DIR__ . '/html.php';
+require_once __DIR__ . '/interface.php';
+
+require_once __DIR__ . '/analysis.php';
+require_once __DIR__ . '/dashboard.php';
+require_once __DIR__ . '/register.php';
+require_once __DIR__ . '/transport.php';
+require_once __DIR__ . '/frame-scan.php';
+require_once __DIR__ . '/detection.php';
+register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\stop_analysis');
+
+const VERSION = '0.6.0';
+const MAX_AGE = 180 * DAY_IN_SECONDS;
+const CONTROL = '<div id="kvc-control-slot"></div>';
+
+function cookie_name(): string {
+    return 'kvc_choice_' . get_current_blog_id();
+}
+
+function policy_version(): string {
+    return substr(hash('sha256', VERSION . register_days() . wp_json_encode(settings()) . get_privacy_policy_url()), 0, 16);
+}
+
+/**
+ * For integrations that set cookies or enqueue assets outside the HTML blocker.
+ */
+function allowed(string $id): bool {
+    $service = services()[$id] ?? null;
+    return $service !== null && ($service['essential'] ||
+        ($service['duration'] !== '' && (choices()[$id] ?? false) === true));
+}
+
+function start_page(): void {
+    if (is_feed() || is_trackback() || is_robots() || is_favicon() || wp_is_json_request() ||
+        is_embed() || !in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD', 'POST'], true)) {
+        return;
+    }
+    nocache_headers();
+    header('Cache-Control: private, no-store, max-age=0', true);
+    ob_start(__NAMESPACE__ . '\\filter_page', 0, PHP_OUTPUT_HANDLER_CLEANABLE | PHP_OUTPUT_HANDLER_REMOVABLE);
+}
+
+function filter_page(string $html, int $phase): string {
+    if ($phase & PHP_OUTPUT_HANDLER_CLEAN) {
+        return $html;
+    }
+    foreach (headers_list() as $header) {
+        if (stripos($header, 'Content-Type:') === 0 && stripos($header, 'text/html') === false) {
+            return $html;
+        }
+    }
+    if ($html === '' || !preg_match('/<(?:!doctype\s+html|html|head|body)\b/i', $html)) {
+        return $html;
+    }
+    [$filtered, $seen, $unknown, $cookies, $storage] = filter_html($html);
+    if (!headers_sent()) {
+        header_remove('Content-Length');
+        $seen += filter_cookies($cookies);
+        $seen += filter_link_headers($unknown);
+    }
+    $observed = record_findings($seen, $unknown, $cookies, $storage);
+    $active = active_services($observed);
+    return str_replace(CONTROL, controls($active), $filtered);
+}
+
+/** HTTP resource hints can be consumed before the browser parses the HTML. */
+function filter_link_headers(array &$unknown): array {
+    $values = [];
+    $seen = [];
+    $changed = false;
+    foreach (headers_list() as $header) {
+        if (stripos($header, 'Link:') !== 0) {
+            continue;
+        }
+        foreach (preg_split('/,(?=\\s*<)/', substr($header, 5)) as $link) {
+            if (preg_match('/^\\s*<([^>]+)>.*;\\s*rel\\s*=\\s*"?([^";,]+)/i', $link, $parts)) {
+                $rel = strtolower(trim($parts[2]));
+                if (preg_match('/\\b(?:dns-prefetch|preconnect|prefetch|prerender|preload|modulepreload)\\b/', $rel)) {
+                    $hint = in_array($rel, ['preconnect', 'dns-prefetch'], true);
+                    $matched = match_url($parts[1], $unknown, $hint);
+                    if (!$hint) {
+                        $seen += $matched;
+                    }
+                    if (blocked($matched)) {
+                        $changed = true;
+                        continue;
+                    }
+                }
+            }
+            $values[] = trim($link);
+        }
+    }
+    if ($changed) {
+        header_remove('Link');
+        foreach ($values as $value) {
+            header('Link: ' . $value, false);
+        }
+    }
+    return $seen;
+}
+
+/** Preserve every Set-Cookie line except explicitly catalogued optional cookies. */
+function filter_cookies(array &$cookies, bool $expire = true): array {
+    $headers = [];
+    $seen = [];
+    $modified = false;
+    foreach (headers_list() as $header) {
+        if (!preg_match('/^Set-Cookie:\s*([^=;\s]+)=/i', $header, $match)) {
+            continue;
+        }
+        $id = cookie_service($match[1], services());
+        if (!protected_cookie($match[1]) && preg_match('/^[a-zA-Z0-9_.-]{1,80}$/D', $match[1])) {
+            $cookies[$match[1]] = $id ?? '';
+        }
+        if ($id !== null) {
+            $seen[$id] = true;
+            if (!allowed($id)) {
+                $modified = true;
+                continue;
+            }
+        }
+        $headers[] = $header;
+    }
+    if ($modified) {
+        header_remove('Set-Cookie');
+        foreach ($headers as $header) {
+            header($header, false);
+        }
+    }
+    if (!$expire) {
+        return $seen;
+    }
+    $site_path = trailingslashit((string) wp_parse_url(home_url('/'), PHP_URL_PATH));
+    foreach (array_keys($_COOKIE) as $name) {
+        $id = cookie_service($name, services());
+        if ($id === null || allowed($id) || !preg_match('/^[a-zA-Z0-9_.-]+$/D', $name)) {
+            continue;
+        }
+        foreach (array_unique(['/', $site_path]) as $path) {
+            setcookie($name, '', ['expires' => time() - DAY_IN_SECONDS, 'path' => $path, 'secure' => is_ssl(), 'samesite' => 'Lax']);
+        }
+    }
+    return $seen;
+}
+
+// Also cover redirects, feeds and favicon responses that skip the HTML buffer.
+add_action('send_headers', static function (): void {
+    if (headers_sent() || is_admin()) {
+        return;
+    }
+    $cookies = [];
+    $hosts = [];
+    $seen = filter_cookies($cookies, false);
+    $seen += filter_link_headers($hosts);
+    if ($seen || $cookies || $hosts) {
+        record_findings($seen, $hosts, $cookies);
+    }
+}, PHP_INT_MAX);
+
+add_action('template_redirect', __NAMESPACE__ . '\\start_page', PHP_INT_MIN);
+add_action('wp_enqueue_scripts', static function (): void {
+    wp_enqueue_style('kvc-consent', plugins_url('assets/consent.css', __FILE__), [], VERSION);
+    wp_enqueue_script('kvc-consent', plugins_url('assets/consent.js', __FILE__), [], VERSION, ['in_footer' => true, 'strategy' => 'defer']);
+});
+add_action('wp_footer', static function (): void {
+    echo CONTROL;
+}, 5);
+add_shortcode('kuesten_consent', static function (): string {
+    return '<button type="button" class="kvc-open" data-kvc-open hidden>Datenschutzeinstellungen</button>';
+});

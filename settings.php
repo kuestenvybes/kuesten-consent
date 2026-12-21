@@ -1,0 +1,278 @@
+<?php
+namespace Kueste\Consent;
+
+defined('ABSPATH') || exit;
+
+function settings(): array {
+    static $settings = null;
+    return $settings ??= array_replace(['revision' => '1', 'legal' => '', 'custom' => []], (array) get_option('kvc_settings', []));
+}
+
+function services(): array {
+    static $services = null;
+    return $services ??= array_replace(catalog(), settings()['custom']);
+}
+
+function inventory(): array {
+    $record = (array) get_option('kvc_inventory', []);
+    return ($record['format'] ?? 0) === 2 ? $record : [];
+}
+
+function active_services(array $observed): array {
+    $services = services();
+    return array_intersect_key($services, $observed + plugin_hints($services) + array_diff_key(settings()['custom'], catalog()));
+}
+
+function validate_settings($input): array {
+    static $normalized = null;
+    // WordPress may sanitize twice when the option is first created.
+    if ($normalized !== null && $input === $normalized) {
+        return $normalized;
+    }
+    $old = settings();
+    if (!is_array($input)) {
+        return $old;
+    }
+    if (isset($input['editor'])) {
+        $items = [];
+        foreach ((array) ($input['items'] ?? []) as $item) {
+            if (!is_array($item)) {
+                return $old;
+            }
+            foreach (['hosts', 'cookies'] as $key) {
+                $item[$key] = preg_split('/[\s,]+/', trim($item[$key] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
+            }
+            $items[] = $item;
+        }
+        $input['rules'] = wp_json_encode($items);
+    }
+    $json = trim((string) ($input['rules'] ?? ''));
+    $rules = $json === '' ? [] : json_decode($json, true);
+    if (!is_array($rules) || !array_is_list($rules) || count($rules) > 20) {
+        add_settings_error('kvc_settings', 'invalid', 'Dienste müssen als JSON-Liste mit bis zu 20 Einträgen angegeben werden.');
+        return $old;
+    }
+
+    $builtins = catalog();
+    foreach ((array) ($input['details'] ?? []) as $id => $fields) {
+        if (!isset($builtins[$id]) || !is_array($fields)) {
+            continue;
+        }
+        $defaults = array_intersect_key($builtins[$id], array_flip(['name', 'category', 'provider', 'purpose', 'privacy', 'duration', 'recipients']));
+        $updated = array_replace($defaults, array_intersect_key($old['custom'][$id] ?? [], $defaults), array_map('sanitize_text_field', array_intersect_key($fields, array_flip(['provider', 'purpose', 'privacy', 'duration', 'recipients']))));
+        if ($updated !== $defaults) {
+            $rules[] = ['id' => $id] + $updated;
+        }
+    }
+
+    $custom = [];
+    foreach ($rules as $index => $rule) {
+        if (!is_array($rule)) {
+            add_settings_error('kvc_settings', 'entry', 'Jeder Dienst muss ein JSON-Objekt sein.');
+            return $old;
+        }
+        $id = sanitize_key((string) ($rule['id'] ?? ''));
+        $name = sanitize_text_field($rule['name'] ?? '');
+        $category = sanitize_text_field($rule['category'] ?? '');
+        $essential = $category === 'Erforderlich';
+        $provider = sanitize_text_field($rule['provider'] ?? '');
+        $purpose = sanitize_text_field($rule['purpose'] ?? '');
+        $privacy = esc_url_raw(is_string($rule['privacy'] ?? null) ? $rule['privacy'] : '', ['https', 'http']);
+        $duration = sanitize_text_field($rule['duration'] ?? '');
+        $recipients = sanitize_text_field($rule['recipients'] ?? '');
+        $hosts = $rule['hosts'] ?? [];
+        $cookies = $rule['cookies'] ?? [];
+        $matches = is_array($hosts) && count($hosts) <= 15;
+        if ($matches) {
+            foreach ($hosts as $host) {
+                if (!is_string($host) || strlen($host) > 200 ||
+                    !preg_match('~^(?:[a-z0-9-]+\.)+[a-z0-9-]+(?:/[a-zA-Z0-9._/-]*)?$~D', $host) ||
+                    ($essential && !str_contains(rtrim($host, '/'), '/'))) {
+                    $matches = false;
+                    break;
+                }
+            }
+        }
+        $patterns = is_array($cookies) && count($cookies) <= 30;
+        if ($patterns) {
+            foreach ($cookies as $cookie) {
+                if (!is_string($cookie) || !preg_match('/^[a-zA-Z0-9_.-]{1,80}\*?$/D', $cookie) ||
+                    (!$essential && protected_cookie(rtrim($cookie, '*')))) {
+                    $patterns = false;
+                    break;
+                }
+            }
+        }
+        $known = catalog()[$id] ?? null;
+        if ($known !== null && ($hosts || $cookies || $essential || $category !== $known['category'])) {
+            add_settings_error('kvc_settings', 'builtin', 'Für Katalogdienste dürfen nur Beschreibung und Anbieterangaben angepasst werden. hosts und cookies müssen leer bleiben.');
+            return $old;
+        }
+        if ($id === '' || strlen($id) > 40 || isset($custom[$id]) || !$name || !$provider || !$purpose || !$duration || !$recipients ||
+            !in_array($category, ['Erforderlich', 'Statistik', 'Marketing', 'Externe Medien', 'Komfort'], true) ||
+            !$matches || !$patterns || ($essential && (!$hosts || $cookies))) {
+            add_settings_error('kvc_settings', 'entry', sprintf('Ungültiger Dienst in Eintrag %d. Pflichtfelder, Kategorie, Host/Pfad und Cookie-Muster prüfen.', $index + 1));
+            return $old;
+        }
+
+        $custom[$id] = compact('name', 'category', 'provider', 'purpose', 'privacy', 'duration', 'recipients', 'hosts', 'cookies', 'essential');
+        $custom[$id] += ['inline' => null, 'plugins' => []];
+        if ($known !== null) {
+            foreach (['hosts', 'cookies', 'inline', 'plugins'] as $field) {
+                $custom[$id][$field] = $known[$field];
+            }
+        }
+    }
+
+    return $normalized = [
+        'revision' => sanitize_text_field($input['revision'] ?? '1') ?: '1',
+        'legal' => esc_url_raw(is_string($input['legal'] ?? null) ? $input['legal'] : '', ['http', 'https']),
+        'custom' => $custom,
+    ];
+}
+
+function settings_page(): void {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+    $tab = sanitize_key($_GET['tab'] ?? 'health');
+    if (!in_array($tab, ['health', 'services', 'history', 'register'], true)) {
+        $tab = 'health';
+    }
+    admin_header($tab);
+    if ($tab === 'register') {
+        register_page();
+        return;
+    }
+    if ($tab !== 'services') {
+        dashboard($tab);
+        return;
+    }
+    $inventory = inventory();
+    $hints = plugin_hints(services());
+    $configured = settings()['custom'];
+    $detected = active_services($inventory['services'] ?? []);
+    $editable = array_intersect_key(services(), array_intersect_key($detected + $configured, catalog()));
+    $rows = [];
+    foreach (array_diff_key($configured, catalog()) as $id => $service) {
+        $rows[] = ['id' => $id] + array_diff_key($service, array_flip(['inline', 'plugins', 'essential']));
+    }
+    $unmapped = source_hosts();
+    foreach (channels() as $channel => $label) {
+        $unmapped += array_filter(get_option('kvc_' . $channel, []), static fn($id) => !$id);
+    }
+    $hosts = array_diff_key(($inventory['hosts'] ?? []) + $unmapped, matched_inventory_hosts(($inventory['hosts'] ?? []) + $unmapped));
+    ?>
+
+
+        <p>Erkannte Katalogdienste erscheinen automatisch im Besucherdialog. Die Erkennung aktualisiert sich bei Seitenaufrufen.</p>
+        <section class="kvc-panel"><h2>Ungeprüfte externe Hosts</h2>
+        <p>Diese Hosts stammen aus Beobachtungen, Netzwerkprotokollen oder Quellcode-Hinweisen. Prüfe ihren Zweck. Eine Hostregel wirkt auch in der WordPress-HTTP-API. Direkte cURL-Aufrufe müssen an der Quelle gesteuert werden.</p>
+        <?php if ($hosts) : ?>
+            <ul><?php foreach (array_keys($hosts) as $host) : ?><li><code><?php echo esc_html($host); ?></code> <button type="button" class="button-link" data-kvc-host="<?php echo esc_attr($host); ?>">Als Dienst einrichten</button></li><?php endforeach; ?></ul>
+        <?php else : ?>
+            <p>Bisher keine ungeprüften Hosts erfasst.</p>
+        <?php endif; ?>
+        </section>
+        <form action="options.php" method="post">
+            <?php settings_fields('kvc_settings'); ?>
+            <h2>Erkannte Dienste</h2>
+            <?php if (!$detected) : ?>
+                <p>Bisher wurden keine Dienste erkannt. Rufe auch Unterseiten mit Videos, Karten oder Shop-Funktionen ausgeloggt auf.</p>
+            <?php endif; ?>
+            <?php foreach ($editable as $id => $service) : ?>
+                <details>
+                    <summary>
+                        <strong><?php echo esc_html($service['name']); ?></strong>
+                        · <?php echo esc_html($service['category']); ?>
+                        · <?php
+                        echo esc_html(isset($inventory['services'][$id]) ? 'Automatisch erkannt' :
+                            (isset($hints[$id]) ? 'Plugin-Hinweis' : 'Angaben hinterlegt'));
+                        ?>
+                        · <?php echo esc_html($service['duration'] === '' ? 'Angaben fehlen' : 'Im Dialog auswählbar'); ?>
+                    </summary>
+                    <table class="form-table">
+                        <?php foreach (['purpose' => 'Zweck', 'provider' => 'Anbieter', 'recipients' => 'Empfänger', 'duration' => 'Speicherdauer', 'privacy' => 'Link zum Datenschutz'] as $field => $label) :
+                            $field_id = 'kvc-' . $id . '-' . $field;
+                            ?>
+                            <tr><th scope="row"><label for="<?php echo esc_attr($field_id); ?>"><?php echo esc_html($label); ?></label></th>
+                                <td><input class="large-text" id="<?php echo esc_attr($field_id); ?>" type="<?php echo $field === 'privacy' ? 'url' : 'text'; ?>"
+                                    name="kvc_settings[details][<?php echo esc_attr($id); ?>][<?php echo esc_attr($field); ?>]" value="<?php echo esc_attr($service[$field]); ?>"></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </table>
+                    <?php if ($id === 'google-tag-manager') : ?>
+                        <p>Trage die tatsächlichen Zwecke, Empfänger und Laufzeiten der Container-Tags ein. Konfiguriere im Container für jedes Tag die passende Einwilligung.</p>
+                    <?php endif; ?>
+                </details>
+            <?php endforeach; ?>
+            <h2>Website-Einstellungen</h2>
+            <table class="form-table">
+                <tr><th scope="row"><label for="kvc-legal">Datenschutzerklärung</label></th>
+                    <td><input id="kvc-legal" class="regular-text" type="url" name="kvc_settings[legal]" value="<?php echo esc_attr(settings()['legal']); ?>">
+                    <p class="description">Leer lassen, um die WordPress-Datenschutzseite zu verwenden.</p></td></tr>
+                <tr><th scope="row"><label for="kvc-retention">Belege aufbewahren</label></th>
+                    <td><input id="kvc-retention" type="number" min="1" max="3650" required name="kvc_retention" value="<?php echo register_days(); ?>"> Tage
+                    <p class="description">1 bis 3650 Tage, standardmäßig 365. Die Frist gilt auch für vorhandene Belege. Beim nächsten täglichen Lauf löscht WordPress ältere Belege dauerhaft. Eine Änderung fragt die Auswahl erneut ab. Die Auswahl gilt höchstens 180 Tage und endet spätestens mit der Belegfrist.</p></td></tr>
+                <tr><th scope="row"><label for="kvc-revision">Informationsstand</label></th>
+                    <td><input id="kvc-revision" type="text" name="kvc_settings[revision]" value="<?php echo esc_attr(settings()['revision']); ?>">
+                    <p class="description">Bei Änderungen an der extern gepflegten Datenschutzerklärung erhöhen. Änderungen an diesen Einstellungen fragen die Auswahl erneut ab.</p></td></tr>
+            </table>
+            <h2>Eigene Dienste</h2>
+            <p>Hosts ohne Protokoll eintragen. Kommas trennen mehrere Einträge. Für erforderliche Ressourcen einen exakten Host mit Pfad und die Begründung im Zweck angeben.</p>
+            <div id="kvc-items"></div>
+            <button type="button" id="kvc-add" class="button" hidden>Dienst hinzufügen</button>
+            <textarea id="kvc-rules" aria-label="Eigene Dienste als JSON" class="large-text code" name="kvc_settings[rules]" rows="8"><?php echo esc_textarea(wp_json_encode($rows, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?></textarea>
+            <label class="kvc-delete">
+                <input type="hidden" name="kvc_erase" value="0">
+                <input type="checkbox" role="switch" name="kvc_erase" value="1" <?php checked(get_option('kvc_erase'), 1); ?>>
+                <span><strong>Beim Löschen des Plugins alle lokalen Plugin-Daten entfernen</strong><br>
+                Entfernt Einstellungen, eigene Regeln, Erkennungsprotokoll, Einwilligungsregister und Scanverlauf dieser Website dauerhaft. Beim Deaktivieren bleiben sie erhalten.</span>
+            </label>
+            <?php submit_button(); ?>
+        </form>
+        <form action="<?php echo esc_url(admin_url('admin-post.php')); ?>" method="post">
+            <input type="hidden" name="action" value="kvc_reset_inventory">
+            <?php wp_nonce_field('kvc_reset_inventory'); ?>
+            <?php submit_button('Erkennungsprotokoll leeren', 'secondary'); ?>
+        </form>
+    </div>
+    <?php
+}
+
+function matched_inventory_hosts(array $hosts): array {
+    $matched = [];
+    foreach (array_keys($hosts) as $host) {
+        foreach (services() as $service) {
+            foreach ($service['hosts'] as $rule) {
+                if (!str_contains($rule, '/') && host_matches($host, $rule)) {
+                    $matched[$host] = true;
+                }
+            }
+        }
+    }
+    return $matched;
+}
+
+add_action('admin_init', static function (): void {
+    register_setting('kvc_settings', 'kvc_retention', ['sanitize_callback' => __NAMESPACE__ . '\\validate_retention']);
+    register_setting('kvc_settings', 'kvc_erase', ['sanitize_callback' => 'absint']);
+    register_setting('kvc_settings', 'kvc_settings', ['sanitize_callback' => __NAMESPACE__ . '\\validate_settings']);
+});
+add_action('admin_menu', static function (): void {
+    add_options_page('Küsten Consent', 'Küsten Consent', 'manage_options', 'kuesten-consent', __NAMESPACE__ . '\\settings_page');
+});
+add_action('admin_post_kvc_reset_inventory', static function (): void {
+    if (!current_user_can('manage_options')) {
+        wp_die('Zugriff verweigert.', '', ['response' => 403]);
+    }
+    check_admin_referer('kvc_reset_inventory');
+    delete_option('kvc_inventory');
+    foreach (channels() as $channel => $label) {
+        delete_option('kvc_' . $channel);
+    }
+    delete_option('kvc_sources');
+    delete_option('kvc_frame_scan');
+    wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent'));
+    exit;
+});

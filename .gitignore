@@ -1,0 +1,6 @@
+/scanner/node_modules/
+/native/build/
+*.so
+*.zip
+.DS_Store
+.env

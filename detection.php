@@ -1,0 +1,132 @@
+<?php
+namespace Kueste\Consent;
+
+defined('ABSPATH') || exit;
+
+function record_channel(string $channel, array $signals): void {
+    $key = 'kvc_' . $channel;
+    $old = get_option($key, []);
+    $new = array_slice($signals + $old, 0, 100, true);
+    if ($new != $old) {
+        update_option($key, $new, false);
+    }
+}
+
+// Restrict automatic server blocking to measurement endpoints. API hosts can also serve orders or payments.
+function server_request($response, $arguments, $url) {
+    if ($response !== false || !did_action('init')) {
+        return $response;
+    }
+    $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+    if (!$host ||
+        !preg_match('/^[a-z0-9.-]{1,253}$/D', $host)) {
+        return $response;
+    }
+    $path = (string) wp_parse_url($url, PHP_URL_PATH);
+    $id = measurement_service($host, $path, (string) wp_parse_url($url, PHP_URL_QUERY));
+    if ($id === null) {
+        $unknown = [];
+        $matches = match_url($url, $unknown);
+        foreach (array_keys($matches) as $candidate) {
+            if (!isset(catalog()[$candidate]) && !services()[$candidate]['essential']) {
+                $id = $candidate;
+                break;
+            }
+        }
+    }
+    if (!$id && $host === wp_parse_url(home_url(), PHP_URL_HOST)) {
+        return $response;
+    }
+    if (!$id && measurement_candidate($path)) {
+        record_channel('candidates', [$host => '']);
+    }
+    record_channel('server', [$host => $id ?: '']);
+    if ($id) {
+        record_findings([$id => true], []);
+        if (!allowed($id)) {
+            return new \WP_Error('kvc_no_consent', 'Für diesen Messdienst fehlt die Einwilligung.');
+        }
+    }
+    return $response;
+}
+add_filter('pre_http_request', __NAMESPACE__ . '\\server_request', 1, 3);
+
+function runtime_script(): void {
+    $rules = [];
+    foreach (services() as $id => $service) {
+        $rules[$id] = [
+            'hosts' => $service['hosts'], 'essential' => $service['essential'],
+            'allowed' => allowed($id),
+        ];
+    }
+    echo wp_get_script_tag([
+        'id' => 'kvc-runtime',
+        'src' => plugins_url('assets/runtime.js', __FILE__) . '?ver=' . VERSION,
+        'data-config' => wp_json_encode([
+            'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('kvc_runtime'),
+        ]),
+    ]);
+}
+add_action('wp_head', __NAMESPACE__ . '\\runtime_script', PHP_INT_MIN);
+
+function runtime_report(): void {
+    ajax_guard('kvc_runtime');
+    $raw = wp_unslash($_POST['report'] ?? '');
+    if (!is_string($raw) || strlen($raw) > 16000) {
+        wp_send_json_error(null, 400);
+    }
+    $report = json_decode($raw, true);
+    if (!is_array($report) || count($report) > 40) {
+        wp_send_json_error(null, 400);
+    }
+    $frames = [];
+    $candidates = [];
+    $signals = [];
+    $seen = [];
+    foreach ($report as $item) {
+        if (!is_array($item) || !is_string($item['host'] ?? null) || !is_string($item['id'] ?? null)) {
+            continue;
+        }
+        $host = $item['host'];
+        $id = $item['id'];
+        if (!preg_match('/^(?=.{1,253}$)(?:[a-z0-9-]+\.)+[a-z]{2,63}$/D', $host)) {
+            continue;
+        }
+        if (($item['kind'] ?? '') === 'frame') {
+            $frames[$host] = '';
+        }
+        if (($item['kind'] ?? '') === 'candidate') {
+            $candidates[$host] = '';
+        }
+        if (($item['kind'] ?? '') === 'measurement' && in_array($id, ['google-analytics', 'matomo', 'meta-pixel', 'tiktok-pixel'], true)) {
+            $seen[$id] = true;
+            $signals[$host] = $id;
+        } elseif ($id !== '') {
+            foreach (services()[$id]['hosts'] ?? [] as $rule) {
+                if (host_matches($host, explode('/', $rule)[0])) {
+                    $seen[$id] = true;
+                    $signals[$host] = $id;
+                    break;
+                }
+            }
+        } elseif (!isset($signals[$host])) {
+            $signals[$host] = '';
+        }
+    }
+    if ($frames) {
+        record_channel('frames', array_replace($frames, array_intersect_key($signals, $frames)));
+    }
+    if ($candidates) {
+        record_channel('candidates', $candidates);
+    }
+    if ($signals) {
+        record_channel('browser', $signals);
+    }
+    if ($seen) {
+        record_findings($seen, []);
+    }
+    wp_send_json_success(array_keys($seen));
+}
+add_action('wp_ajax_kvc_runtime', __NAMESPACE__ . '\\runtime_report');
+add_action('wp_ajax_nopriv_kvc_runtime', __NAMESPACE__ . '\\runtime_report');

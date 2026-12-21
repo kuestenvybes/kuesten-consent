@@ -1,0 +1,171 @@
+(() => {
+    const config = JSON.parse(document.currentScript.dataset.config);
+    const rules = Object.entries(config.rules);
+    const reported = new Set();
+    let pending = [];
+    let timer;
+
+    function report(host, id, kind = 'resource') {
+        const key = kind + ':' + host + ':' + id;
+        if (reported.has(key) || reported.size >= 40) return;
+        reported.add(key);
+        pending.push({host, id, kind});
+        timer ??= setTimeout(flush, 350);
+    }
+
+    async function flush() {
+        timer = null;
+        const batch = pending;
+        pending = [];
+        try {
+            const response = await nativeFetch(config.endpoint, {
+                method: 'POST', mode: 'same-origin', keepalive: true,
+                headers: {'X-KVC': '1'},
+                body: new URLSearchParams({
+                    action: 'kvc_runtime', _ajax_nonce: config.nonce, report: JSON.stringify(batch)
+                })
+            });
+            const result = await response.json();
+            if (result.success && result.data.some(id => !document.getElementsByName(id).length && !config.rules[id]?.essential)) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'kvc-open kvc-float kvc-new';
+                button.textContent = 'Neue Dienste prüfen · Seite neu laden';
+                button.addEventListener('click', () => location.reload());
+                if (!document.querySelector('.kvc-new')) document.body?.append(button);
+            }
+        } catch {
+            // Blocking decisions remain local if the reporting endpoint is unavailable.
+        }
+    }
+
+    function denied(input, frame = false) {
+        let url;
+        try {
+            url = new URL(input instanceof Request ? input.url : input, document.baseURI);
+        } catch {
+            return false;
+        }
+        if (!['http:', 'https:'].includes(url.protocol)) return false;
+        const host = url.hostname.replace(/\.$/, '');
+        const path = url.pathname;
+        const external = host !== location.hostname;
+        const matched = [];
+        for (const [id, service] of rules) {
+            for (const rule of service.hosts) {
+                if (service.essential) {
+                    if (host + path === rule) return false;
+                    continue;
+                }
+                const [domain, ...segments] = rule.split('/');
+                const prefix = '/' + segments.join('/');
+                if (host !== domain && !host.endsWith('.' + domain)) continue;
+                if (segments.length && path !== prefix && !path.startsWith(prefix.replace(/\/$/, '') + '/')) continue;
+                matched.push(id);
+                break;
+            }
+        }
+        let measurement = '';
+        if (/\/(matomo|piwik)\.php$/i.test(path) || (!external && /\/(matomo|piwik)\.js$/i.test(path))) {
+            measurement = 'matomo';
+        }
+        if (/^\/(?:debug\/)?(?:mp\/|g\/|j\/)?(?:collect|batch)\/?$/.test(path) &&
+            /^G-[a-z0-9]+$/i.test(url.searchParams.get('tid') || url.searchParams.get('measurement_id'))) {
+            measurement = 'google-analytics';
+        }
+        if (host === 'graph.facebook.com' && /^\/(?:v[\d.]+\/)?\d+\/events\/?$/.test(path)) {
+            measurement = 'meta-pixel';
+        }
+        if (host === 'business-api.tiktok.com' && /\/event\/track\/?$/.test(path)) {
+            measurement = 'tiktok-pixel';
+        }
+        if (measurement && !matched.includes(measurement)) matched.push(measurement);
+        if (external) {
+            const candidate = /\/(?:collect|pixel|beacon|analytics|telemetry|track|tracking|capture|events?|stats)(?:[./]|$)/i.test(path);
+            if (!matched.length) report(host, '', candidate ? 'candidate' : 'resource');
+            for (const id of matched) report(host, id, id === measurement ? 'measurement' : 'resource');
+            if (frame) report(host, matched[0] || '', 'frame');
+        }
+        return matched.some(id => !config.rules[id].allowed);
+    }
+
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = function (resource, options) {
+        if (denied(resource)) return Promise.reject(new TypeError('Küsten Consent: Dienst gesperrt'));
+        return nativeFetch(resource, options);
+    };
+    const open = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+        if (denied(url)) throw new DOMException('Dienst gesperrt', 'SecurityError');
+        return open.call(this, method, url, ...rest);
+    };
+    if (navigator.sendBeacon) {
+        const beacon = navigator.sendBeacon.bind(navigator);
+        navigator.sendBeacon = (url, data) => !denied(url) && beacon(url, data);
+    }
+
+    const attributes = {SCRIPT: 'src', IFRAME: 'src', IMG: 'src', SOURCE: 'src', EMBED: 'src', OBJECT: 'data'};
+    for (const tag of Object.keys(attributes)) {
+        const prototype = Object.getPrototypeOf(document.createElement(tag));
+        const name = attributes[tag];
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+        if (!descriptor?.configurable || !descriptor.set) continue;
+        Object.defineProperty(prototype, name, {
+            ...descriptor,
+            set(value) {
+                if (!denied(value, tag === 'IFRAME')) descriptor.set.call(this, value);
+            }
+        });
+    }
+    // Script elements populated by HTML fragments or detached documents can bypass property setters.
+    function inspectNode(node) {
+        if (!(node instanceof Node)) return;
+        const scripts = ['SCRIPT', 'IFRAME'].includes(node.nodeName) ? [node] : node.querySelectorAll?.('script,iframe') || [];
+        for (const script of scripts) {
+            if (script.nodeName === 'IFRAME') {
+                if (script.src && denied(script.src, true)) script.removeAttribute('src');
+                continue;
+            }
+            if (script.src && denied(script.src)) {
+                script.type = 'application/x-kuesten-consent';
+                script.removeAttribute('src');
+            }
+        }
+    }
+    for (const method of ['appendChild', 'insertBefore', 'replaceChild']) {
+        const original = Node.prototype[method];
+        Node.prototype[method] = function (node, ...args) {
+            inspectNode(node);
+            return original.call(this, node, ...args);
+        };
+    }
+
+    const setAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+        if (attributes[this.tagName] === String(name).toLowerCase() && denied(value, this.tagName === 'IFRAME')) return;
+        return setAttribute.call(this, name, value);
+    };
+    // Detect parser-created frames and later replacements without reading a foreign document.
+    const frames = new MutationObserver(records => {
+        for (const record of records) {
+            if (record.type === 'attributes') {
+                if (record.target.matches('iframe[src]')) denied(record.target.src, true);
+                continue;
+            }
+            for (const node of record.addedNodes) {
+                if (node.nodeType !== Node.ELEMENT_NODE) continue;
+                if (node.matches('iframe[src]')) denied(node.src, true);
+                for (const frame of node.querySelectorAll('iframe[src]')) denied(frame.src, true);
+            }
+        }
+    });
+    frames.observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['src']});
+
+    // Observe other resource loaders after the fact. These entries are evidence, not a blocking hook.
+    if (window.PerformanceObserver) {
+        const observer = new PerformanceObserver(list => {
+            for (const entry of list.getEntries()) denied(entry.name);
+        });
+        observer.observe({type: 'resource', buffered: true});
+    }
+})();

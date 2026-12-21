@@ -1,0 +1,30 @@
+<?php
+defined('WP_UNINSTALL_PLUGIN') || exit;
+
+$cleanup = static function (): void {
+    wp_clear_scheduled_hook('kvc_daily');
+    wp_clear_scheduled_hook('kvc_continue');
+    if (!get_option('kvc_erase')) {
+        return;
+    }
+    global $wpdb;
+    $wpdb->query('DROP TABLE IF EXISTS ' . $wpdb->prefix . 'kvc_receipts');
+    foreach (['nested', 'frame_scan', 'retention', 'frames', 'candidates', 'network', 'curl', 'sources', 'browser', 'server', 'schema', 'settings', 'inventory', 'history', 'job', 'lock', 'error', 'erase'] as $key) {
+        delete_option('kvc_' . $key);
+    }
+};
+
+if (is_multisite()) {
+    $offset = 0;
+    do {
+        $sites = get_sites(['fields' => 'ids', 'number' => 100, 'offset' => $offset]);
+        foreach ($sites as $site) {
+            switch_to_blog($site);
+            $cleanup();
+            restore_current_blog();
+        }
+        $offset += count($sites);
+    } while (count($sites) === 100);
+} else {
+    $cleanup();
+}

@@ -1,0 +1,192 @@
+<?php
+namespace Kueste\Consent;
+
+defined('ABSPATH') || exit;
+
+function host_matches(string $host, string $rule): bool {
+    return $host === $rule || str_ends_with($host, '.' . $rule);
+}
+
+/** Match DNS label boundaries and path boundaries. Essential exceptions are exact. */
+function match_url(string $url, array &$unknown, bool $connection_hint = false): array {
+    $parts = wp_parse_url(trim($url));
+    if (!is_array($parts) || (isset($parts['scheme']) && !in_array(strtolower($parts['scheme']), ['http', 'https'], true))) {
+        return [];
+    }
+    $local = strtolower((string) wp_parse_url(home_url(), PHP_URL_HOST));
+    $host = strtolower(rtrim($parts['host'] ?? $local, '.'));
+    $path = $parts['path'] ?? '/';
+    $matched = [];
+    foreach (services() as $id => $service) {
+        foreach ($service['hosts'] as $rule) {
+            [$domain, $prefix] = array_pad(explode('/', $rule, 2), 2, null);
+            if ($service['essential']) {
+                if ($host === $domain && $path === '/' . $prefix) {
+                    return [$id => true];
+                }
+                continue;
+            }
+            if (!host_matches($host, $domain)) {
+                continue;
+            }
+            if ($prefix === null || $connection_hint || $path === '/' . $prefix ||
+                str_starts_with($path, '/' . rtrim($prefix, '/') . '/')) {
+                $matched[$id] = true;
+            }
+        }
+    }
+
+    $measurement = measurement_service($host, $path, $parts['query'] ?? '');
+    if ($measurement) {
+        $matched[$measurement] = true;
+    }
+    if (!$matched && $host === $local && preg_match('~/(?:matomo|piwik)\.(?:js|php)$~i', $path)) {
+        $matched['matomo'] = true;
+    }
+    if (!$matched && $host !== $local && preg_match('/^[a-z0-9][a-z0-9.-]{0,252}$/D', $host)) {
+        $unknown[$host] = true;
+    }
+    return $matched;
+}
+
+function blocked(array $matched): bool {
+    foreach ($matched as $id => $_) {
+        if (!allowed($id)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function assets_in_text(string $text, array &$unknown): array {
+    preg_match_all('~(?:https?:)?//[a-z0-9.-]+(?::\d+)?[^\s\x22\x27<>\x60)\\\\,;]*~i', $text, $urls);
+    $matched = [];
+    foreach ($urls[0] as $url) {
+        $matched += match_url($url, $unknown);
+    }
+    return $matched;
+}
+
+function script_group(\WP_HTML_Tag_Processor $tags): string {
+    $id = $tags->get_attribute('id');
+    return is_string($id) && preg_match('/^(.+)-js(?:-(?:before|after|extra|translations))?$/D', $id, $match) ? $match[1] : '';
+}
+
+function filter_html(string $html): array {
+    $tags = new \WP_HTML_Tag_Processor($html);
+    $seen = [];
+    $unknown = [];
+    $cookies = [];
+    $storage = [];
+    $blocked_groups = [];
+    $frames = [];
+    $assets = [
+        'SCRIPT' => ['src', 'data-src', 'data-rocket-src', 'data-litespeed-src', 'data-wpmeteor-src'], 'IFRAME' => ['src', 'srcdoc', 'data-src', 'data-lazy-src'],
+        'FRAME' => ['src'], 'IMG' => ['src', 'srcset', 'data-src', 'data-lazy-src', 'data-srcset', 'data-lazy-srcset'],
+        'SOURCE' => ['src', 'srcset', 'data-src', 'data-srcset'], 'LINK' => ['href', 'imagesrcset'],
+        'VIDEO' => ['src', 'poster'], 'AUDIO' => ['src'], 'TRACK' => ['src'], 'EMBED' => ['src'],
+        'OBJECT' => ['data'], 'IMAGE' => ['href', 'xlink:href'], 'USE' => ['href', 'xlink:href'],
+    ];
+
+    while ($tags->next_tag()) {
+        $tag = $tags->get_tag();
+        $required = (string) $tags->get_attribute('data-kvc-requires');
+        $matched = array_fill_keys(preg_split('/[\s,]+/', trim($required), -1, PREG_SPLIT_NO_EMPTY), true);
+        $rel = strtolower((string) $tags->get_attribute('rel'));
+        $hint = $tag === 'LINK' && (bool) preg_match('/\b(?:dns-prefetch|preconnect)\b/', $rel);
+        $attributes = $assets[$tag] ?? [];
+        if ($tag === 'LINK' && !preg_match('/\b(?:stylesheet|preconnect|dns-prefetch|prefetch|prerender|preload|modulepreload|icon|manifest)\b/', $rel)) {
+            $attributes = [];
+        }
+
+        foreach ($attributes as $attribute) {
+            $value = $tags->get_attribute($attribute);
+            if (!is_string($value) || $value === '') {
+                continue;
+            }
+            if (str_contains($attribute, 'srcset') || $attribute === 'srcdoc') {
+                $matched += assets_in_text($value, $unknown);
+            } else {
+                $resource = match_url($value, $unknown, $hint);
+                $matched += $resource;
+                if (in_array($tag, ['IFRAME', 'FRAME'], true)) {
+                    $host = strtolower((string) wp_parse_url($value, PHP_URL_HOST));
+                    if ($host !== wp_parse_url(home_url(), PHP_URL_HOST) && preg_match('/^[a-z0-9.-]{1,253}$/D', $host)) {
+                        $frames[$host] = array_key_first($resource) ?? '';
+                    }
+                }
+            }
+        }
+
+        $text = $tags->get_modifiable_text();
+        $type = strtolower(trim((string) $tags->get_attribute('type')));
+        if ($tag === 'SCRIPT' && ($type === '' || $type === 'module' || in_array($type, ['rocketlazyloadscript', 'litespeed/javascript', 'javascript/blocked'], true) || preg_match('~^(?:text|application)/(?:x-)?(?:java|ecma)script(?:\s*;|$)~', $type))) {
+            if ($text !== '') {
+                $matched += inspect_script($text, $cookies, $storage);
+                $matched += assets_in_text($text, $unknown);
+            }
+            foreach (services() as $id => $service) {
+                if ($service['inline'] && preg_match($service['inline'], $text)) {
+                    $matched[$id] = true;
+                }
+            }
+            $source = (string) $tags->get_attribute('src');
+            if (preg_match('~/(?:sourcebuster/[^/?]+|order-attribution(?:\.min)?)\.js(?:[?#]|$)~i', $source) ||
+                in_array(script_group($tags), ['sourcebuster', 'wc-order-attribution'], true)) {
+                $matched['wc-attribution'] = true;
+            }
+        } elseif ($tag === 'STYLE') {
+            $matched += assets_in_text($text, $unknown);
+        }
+
+        $style = $tags->get_attribute('style');
+        if (is_string($style) && $style !== '') {
+            $style_matches = assets_in_text($style, $unknown);
+            $seen += array_intersect_key($style_matches, services());
+            if (blocked($style_matches)) {
+                $tags->remove_attribute('style');
+            }
+        }
+
+        if (!$hint) {
+            $seen += array_intersect_key($matched, services());
+        }
+        if (!blocked($matched)) {
+            continue;
+        }
+
+        foreach ($attributes as $attribute) {
+            $tags->remove_attribute($attribute);
+        }
+        if ($tag === 'SCRIPT') {
+            $tags->set_attribute('type', 'application/x-kuesten-consent');
+            $group = script_group($tags);
+            if ($group !== '') {
+                $blocked_groups[$group] = true;
+            }
+        } elseif ($tag === 'STYLE') {
+            $tags->set_modifiable_text('');
+        } else {
+            $tags->set_attribute('hidden', true);
+            $embed = in_array($tag, ['IFRAME', 'OBJECT', 'EMBED'], true);
+            $tags->set_attribute('data-kvc-blocked', $embed ? 'embed' : 'asset');
+            if ($embed) {
+                $tags->set_attribute('data-kvc-services', implode(' ', array_keys($matched)));
+            }
+        }
+    }
+
+    if ($blocked_groups) {
+        $tags = new \WP_HTML_Tag_Processor($tags->get_updated_html());
+        while ($tags->next_tag('SCRIPT')) {
+            if (isset($blocked_groups[script_group($tags)])) {
+                $tags->remove_attribute('src');
+                $tags->set_attribute('type', 'application/x-kuesten-consent');
+            }
+        }
+    }
+    if ($frames) {
+        record_channel('frames', $frames);
+    }
+    return [$tags->get_updated_html(), $seen, $unknown, $cookies, $storage];
+}
