@@ -82,6 +82,9 @@ function extra_profiles(): array {
     $durations = array_fill_keys(['Plausible', 'Fathom', 'Simple Analytics', 'Umami Cloud'],
         'Laut Anbieter werden bei der Standard-Webanalyse keine Tracking-Cookies gesetzt.');
     $durations['HubSpot Tracking'] = '__hstc und hubspotutk bis zu 6 Monate, __hssc 30 Minuten, __hssrc für die Sitzung.';
+    foreach (retention_references() as $name => $reference) {
+        $durations[$name] = reference_duration($reference);
+    }
     $result = [];
     foreach ($groups as $category => $profiles) {
         foreach ($profiles as $row) {

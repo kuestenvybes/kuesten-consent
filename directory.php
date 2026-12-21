@@ -94,13 +94,14 @@ function directory_page(): void {
             <button class="button button-primary">Suchen</button>
         </form>
         <h3>Automatische Erkennung</h3>
-        <p>Die Regeln gelten für passende Einbindungen. Fehlende Speicherangaben unter „Dienste &amp; Einstellungen“ ergänzen, bevor eine Freigabe möglich ist.</p>
-        <div class="kvc-review"><table class="widefat striped"><thead><tr><th>Dienst</th><th>Kategorie</th><th>Hosts oder Pfade</th><th>Cookie-Muster</th></tr></thead><tbody>
-        <?php foreach (catalog() as $profile) :
+        <p>Die Regeln gelten für passende Einbindungen. Die 55 nachgerüsteten Profile verwenden automatisch Anbieterangaben oder Vergleichswerte. Eindeutige lokale HTTP-Vorgaben ergänzt der tägliche Scan.</p>
+        <div class="kvc-review"><table class="widefat striped"><thead><tr><th>Dienst</th><th>Kategorie</th><th>Hosts oder Pfade</th><th>Cookie-Muster</th><th>Speicherdauer und Quelle</th></tr></thead><tbody>
+        <?php foreach (array_intersect_key(services(), catalog()) as $id => $profile) :
             if (!$matches([$profile['name'], $profile['provider'], $profile['category'], ...$profile['hosts'], ...$profile['cookies']])) continue; ?>
             <tr><?php foreach ([$profile['name'], $profile['category'], implode(', ', $profile['hosts']), implode(', ', $profile['cookies'])] as $cell) : ?>
                 <td><?php echo esc_html($cell ?: '–'); ?></td>
-            <?php endforeach; ?></tr>
+            <?php endforeach; ?>
+            <td><?php echo esc_html($profile['duration'] ?: 'Konfiguration erforderlich'); ?><br><?php echo duration_source($id, $profile); ?></td></tr>
         <?php endforeach; ?>
         </tbody></table></div>
         <h3>Open Cookie Database · <?php echo count($rows); ?> Treffer</h3>

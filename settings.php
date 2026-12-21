@@ -29,7 +29,8 @@ function services(): array {
         }
         $defaults[$id]['hosts'] = array_values($defaults[$id]['hosts']);
     }
-    return $services = array_replace($defaults, settings()['custom']);
+    $custom = settings()['custom'];
+    return $services = apply_site_durations(array_replace($defaults, $custom), get_option('kvc_site_durations', []), $custom);
 }
 
 function inventory(): array {
@@ -87,6 +88,9 @@ function validate_settings($input): array {
         }
         $defaults = array_intersect_key($builtins[$id], array_flip(['name', 'category', 'provider', 'purpose', 'privacy', 'duration', 'recipients']));
         $updated = array_replace($defaults, array_intersect_key($old['custom'][$id] ?? [], $defaults), array_map('sanitize_text_field', array_intersect_key($fields, array_flip(['provider', 'purpose', 'privacy', 'duration', 'recipients']))));
+        if ($updated['duration'] === '' && isset(retention_references()[$defaults['name']])) {
+            $updated['duration'] = $defaults['duration'];
+        }
         if ($updated !== $defaults) {
             $rules[] = ['id' => $id] + $updated;
         }
@@ -240,13 +244,19 @@ function settings_page(): void {
                     <table class="form-table">
                         <?php foreach (['purpose' => 'Zweck', 'provider' => 'Anbieter', 'recipients' => 'Empfänger', 'duration' => 'Speicherdauer', 'privacy' => 'Link zum Datenschutz'] as $field => $label) :
                             $field_id = 'kvc-' . $id . '-' . $field;
+                            // The derived HTTP text must never be saved as a manual override.
+                            $value = $field === 'duration' ? ($configured[$id]['duration'] ?? catalog()[$id]['duration']) : $service[$field];
                             ?>
                             <tr><th scope="row"><label for="<?php echo esc_attr($field_id); ?>"><?php echo esc_html($label); ?></label></th>
                                 <td><input class="large-text" id="<?php echo esc_attr($field_id); ?>" type="<?php echo $field === 'privacy' ? 'url' : 'text'; ?>"
-                                    name="kvc_settings[details][<?php echo esc_attr($id); ?>][<?php echo esc_attr($field); ?>]" value="<?php echo esc_attr($service[$field]); ?>"></td>
+                                    name="kvc_settings[details][<?php echo esc_attr($id); ?>][<?php echo esc_attr($field); ?>]" value="<?php echo esc_attr($value); ?>"></td>
                             </tr>
                         <?php endforeach; ?>
                     </table>
+                    <?php if ($source = duration_source($id, $service)) : ?>
+                        <p><strong>Speicherdauer im Dialog</strong> · <?php echo esc_html($service['duration']); ?></p>
+                        <p><?php echo $source; ?> · Feld leeren und speichern, um die Automatik wiederherzustellen.</p>
+                    <?php endif; ?>
                     <?php if (!empty($observations[$id])) : ?>
                         <p><strong>Beobachtete Laufzeiten</strong> · <?php echo esc_html(implode(' · ', $observations[$id])); ?></p>
                     <?php endif; ?>
@@ -325,6 +335,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     delete_option('kvc_inventory');
     delete_option('kvc_host_activity');
     delete_option('kvc_lifetimes');
+    delete_option('kvc_site_durations');
     delete_option('kvc_public_check');
     foreach (channels() as $channel => $label) {
         delete_option('kvc_' . $channel);

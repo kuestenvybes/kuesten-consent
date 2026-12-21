@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -13,6 +13,7 @@ namespace Kueste\Consent;
 
 defined('ABSPATH') || exit;
 
+require_once __DIR__ . '/retention.php';
 require_once __DIR__ . '/profiles.php';
 require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/lifetimes.php';
@@ -37,7 +38,7 @@ require_once __DIR__ . '/background.php';
 require_once __DIR__ . '/cloud.php';
 register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\stop_analysis');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -46,7 +47,9 @@ function cookie_name(): string {
 }
 
 function policy_version(): string {
-    return substr(hash('sha256', VERSION . register_days() . wp_json_encode(settings()) . get_privacy_policy_url()), 0, 16);
+    static $durations;
+    $durations ??= wp_json_encode(array_column(services(), 'duration'));
+    return substr(hash('sha256', VERSION . $durations . register_days() . wp_json_encode(settings()) . get_privacy_policy_url()), 0, 16);
 }
 
 /**
