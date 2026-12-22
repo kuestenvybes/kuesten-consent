@@ -219,6 +219,7 @@ function runtime_report(): void {
     if ($signals) {
         record_channel('browser', $signals);
     }
+    if (isset($seen['gravatar-images']) && gravatar_source('browser') === null) unset($seen['gravatar-images']);
     if ($seen) {
         record_findings(current_user_can('manage_options') ? [] : $seen, [], [], [], 'browser');
     }

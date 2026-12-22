@@ -24,6 +24,16 @@ add_action('init', __NAMESPACE__ . '\\schedule_analysis');
 add_action('kvc_daily', __NAMESPACE__ . '\\scan_batch');
 add_action('kvc_continue', __NAMESPACE__ . '\\scan_batch');
 
+// Private avatars may still need a choice on the current page. They do
+// not establish that anonymous visitors encounter the same integration.
+function gravatar_source(string $origin): ?string {
+    if ($origin === 'public') return 'public';
+    if (!in_array($origin, ['frontend','browser'], true) || is_user_logged_in()) return null;
+    if ($origin === 'browser') return 'browser';
+    if (is_preview() || is_customize_preview()) return null;
+    return is_author() ? 'avatar-author' : 'frontend';
+}
+
 // Record service identifiers and the kind of observation, never URLs or cookie values.
 function record_findings(array $seen, array $hosts, array $cookies = [], array $storage = [], string $origin = 'frontend'): array {
     $old = inventory();
@@ -31,6 +41,10 @@ function record_findings(array $seen, array $hosts, array $cookies = [], array $
     $now = time();
     foreach (array_intersect_key($seen, services()) as $id => $proof) {
         $source = $origin;
+        if ($id === 'gravatar-images') {
+            $source = gravatar_source($origin);
+            if ($source === null) continue;
+        }
         if ($id === JETPACK_STATS) {
             if ($proof !== STATS_PROOF || !in_array($origin,['frontend','public','browser'],true)) continue;
             $source = 'stats-' . $origin;

@@ -108,6 +108,7 @@ function render_service_activity(array $inventory): void {
     $active = active_services($inventory['services'] ?? []);
     $public = get_option('kvc_public_check', []);
     $labels = [
+        'avatar-author'=>'Öffentliches Autorenarchiv',
         'stats-frontend'=>'Statistikressource in der Seite', 'stats-public'=>'Statistikressource beim Seitenabruf',
         'stats-browser'=>'Statistikressource im Browser',
         'public' => 'Öffentlicher Seitenabruf', 'frontend' => 'Seitenausgabe', 'server' => 'Messendpunkt',
