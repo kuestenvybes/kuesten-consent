@@ -91,8 +91,13 @@ function measurement_targets(string $html): \Generator {
         if (!in_array($tags->get_tag(), ['IFRAME', 'SCRIPT'], true)) continue;
         $raw = $tags->get_attribute('src') ?: $tags->get_attribute('data-src');
         if (!is_string($raw)) continue;
+        $iframe = $tags->get_tag() === 'IFRAME';
+        if ($iframe && ($player = public_player_url($raw)) && frame_url($raw) === null) {
+            yield ['player-' . wp_parse_url($player, PHP_URL_HOST), $player, true];
+            continue;
+        }
         $target = probe_target(trim($raw));
-        if ($target) yield $target;
+        if ($target) yield [$target[0], $target[1], $iframe];
     }
 }
 
@@ -145,8 +150,22 @@ function probe_batch(array &$job): bool {
         $job['probe_done'][$id] = true;
         $post = get_post($post_id);
         if (!$post || $post->post_status !== 'publish' || $post->post_password || !is_post_publicly_viewable($post)) continue;
-        foreach (measurement_targets($post->post_content) as [$current, $url]) {
+        foreach (measurement_targets($post->post_content) as [$current, $url, $iframe]) {
             if ($id !== $current || !hash_equals($hash, hash('sha256', $url))) continue;
+            $host = wp_parse_url($url, PHP_URL_HOST);
+            $job['player_results'] ??= [];
+            $players = &$job['player_results'];
+            if (str_starts_with($id, 'player-')) {
+                $document = fetch_frame_document($url, 4);
+                if ($document) {
+                    $players['players'] = ($players['players'] ?? 0) + 1;
+                    frame_cookie_rows($players, $host, 'player', $document[2]);
+                    inspect_frame_scripts($url, $document[1], $players, false);
+                } else {
+                    $players['players_failed'] = ($players['players_failed'] ?? 0) + 1;
+                }
+                return true;
+            }
             $result = provider_results()[$id] ?? [];
             if (($result['time'] ?? 0) > time() - 20 * HOUR_IN_SECONDS) break;
             $GLOBALS['kvc_auditing_provider'] = $url;
@@ -157,6 +176,13 @@ function probe_batch(array &$job): bool {
                 ]);
             } finally {
                 unset($GLOBALS['kvc_auditing_provider']);
+            }
+            if ($iframe && !is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {
+                $players['players'] = ($players['players'] ?? 0) + 1;
+                frame_cookie_rows($players, $host, 'player', frame_cookie_headers($response));
+                if (stripos((string) wp_remote_retrieve_header($response, 'content-type'), 'text/html') === 0) {
+                    inspect_frame_scripts($url, wp_remote_retrieve_body($response), $players, false);
+                }
             }
             store_provider_result($id, $response);
             return true;

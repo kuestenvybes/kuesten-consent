@@ -136,25 +136,32 @@ function audit_get(string $url, array $args) {
 
 function read_embed(string $key, int $post_id, int $index): ?array {
     $url = resolve_embed($key, $post_id, $index);
-    $response = null;
-    if ($url) {
-        $response = audit_get($url, [
-            'timeout' => 5, 'redirection' => 0, 'limit_response_size' => 524288,
-            'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
-            'headers' => ['Accept' => 'text/html'],
-        ]);
-    }
+    return $url ? fetch_frame_document($url) : null;
+}
+
+// All callers supply a URL reconstructed from an approved embed path.
+function fetch_frame_document(string $url, int $timeout = 5): ?array {
+    if (frame_url($url) !== $url && public_player_url($url) !== $url) return null;
+    $response = audit_get($url, [
+        'timeout' => $timeout, 'redirection' => 0, 'limit_response_size' => 524288,
+        'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
+        'headers' => ['Accept' => 'text/html'],
+    ]);
     if (!$response || is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
-        stripos(wp_remote_retrieve_header($response, 'content-type'), 'text/html') !== 0) {
+        !preg_match('~^text/html(?:\s*;|$)~i', (string) wp_remote_retrieve_header($response, 'content-type'))) {
         return null;
     }
-    return [$url, wp_remote_retrieve_body($response)];
+    return [$url, wp_remote_retrieve_body($response), frame_cookie_headers($response)];
 }
 
 function scan_frame_batch(array &$job): bool {
     $job['frames'] ??= [];
     $job['frame_result'] ??= ['checked' => 0, 'failed' => 0, 'pairs' => []];
     $result = &$job['frame_result'];
+    if (!empty($job['player_results'])) {
+        $result += $job['player_results'];
+        unset($job['player_results']);
+    }
     if ($job['frames']) {
         $key = array_key_first($job['frames']);
         [$post_id, $index] = $job['frames'][$key];
@@ -171,7 +178,9 @@ function scan_frame_batch(array &$job): bool {
             ++$result['checked'];
             [$url, $html] = $document;
             $source = wp_parse_url($url, PHP_URL_HOST);
+            frame_cookie_rows($result, $source, 'document', $document[2]);
             inspect_frame_scripts($url, $html, $result);
+            inspect_child_frame($url, $html, $result);
             $result['documents'][$key] = [$post_id, $index, $source];
             if (strlen($html) >= 524288) {
                 $job['frame_limit'] = true;

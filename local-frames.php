@@ -11,6 +11,7 @@ final class FrameExpressions {
     private int $work = 0;
     private int $bytes = 0;
     public array $hosts = [];
+    public array $cookieHints = [];
     public int $unresolved = 0;
     public bool $limited = false;
 
@@ -84,6 +85,45 @@ RX;
         $this->tokens = [];
     }
 
+    // Only flat, literal options. Never evaluate arbitrary JavaScript or persist values.
+    private function cookieCall(bool $library, int $pos, int $end): void {
+        $name = null;
+        $ttl = null;
+        if ($library) {
+            $name = $this->expression($pos);
+            if (($this->tokens[$pos++] ?? '') !== ',') return;
+            $this->expression($pos);
+            if (($this->tokens[$pos++] ?? '') !== ',') return;
+        }
+        if (($this->tokens[$pos++] ?? '') !== '{') return;
+        $limit = min($end, $pos + 64);
+        while ($pos < $limit && ($this->tokens[$pos] ?? '') !== '}') {
+            $field = trim($this->tokens[$pos++], chr(34) . chr(39));
+            if (($this->tokens[$pos++] ?? '') !== ':') return;
+            if (!$library && $field === 'name') {
+                $name = $this->expression($pos);
+            } elseif (($library && $field === 'expires') || (!$library && $field === 'maxAge')) {
+                $number = $this->tokens[$pos++] ?? '';
+                if (!ctype_digit($number) || strlen($number) > 10) return;
+                $ttl = (int) $number * ($library ? DAY_IN_SECONDS : 1);
+            } elseif (!$library && $field === 'expires') {
+                if (array_slice($this->tokens, $pos, 4) !== ['Date.now', '(', ')', '+']) return;
+                $pos += 4;
+                $ms = $this->tokens[$pos++] ?? '';
+                if (!ctype_digit($ms) || strlen($ms) > 13) return;
+                $ttl = (int) ceil((int) $ms / 1000);
+            } else {
+                ++$pos;
+            }
+            if (($this->tokens[$pos] ?? '') === ',') ++$pos;
+            elseif (($this->tokens[$pos] ?? '') !== '}') return;
+        }
+        if (($this->tokens[$pos] ?? '') !== '}' || ($this->tokens[$pos + 1] ?? '') !== ')' ||
+            !$name || !$ttl || $ttl > 3155760000 || count($this->cookieHints) >= 40) return;
+        $name = lifetime_name($name);
+        if ($name !== null) $this->cookieHints[$name] = $ttl;
+    }
+
     // Follow simple named calls and timer arguments in a local scope, with no I/O.
     private function walk(int $start, int $end, int $depth, array $functions = []): void {
         if ($depth > 5) {
@@ -150,6 +190,27 @@ RX;
                 $this->values = $scope;
                 continue;
             }
+            if ($next === '(' && in_array($token, ['Cookies.set', 'cookieStore.set', 'window.cookieStore.set'], true)) {
+                $this->cookieCall($token === 'Cookies.set', $pos, $end);
+                continue;
+            }
+            if ($next === '=' && in_array($token, ['document.cookie', 'window.document.cookie'], true)) {
+                $line = $this->expression($pos);
+                if ($line === null || !in_array($this->tokens[$pos] ?? '', ['', ',', ';', ')', '}'], true)
+                    || !preg_match('/^\s*([a-zA-Z0-9_.-]{1,80})=/', $line, $match)) {
+                    ++$this->unresolved;
+                    continue;
+                }
+                $name = lifetime_name($match[1]);
+                if ($name !== null) {
+                    $seconds = header_seconds($line, time());
+                    if ($seconds === 0) unset($this->cookieHints[$name]);
+                    elseif ($seconds !== null && $seconds <= 3155760000 && count($this->cookieHints) < 40) {
+                        $this->cookieHints[$name] = $seconds;
+                    }
+                }
+                continue;
+            }
             if ($next === '=' && in_array($operation, ['src', 'href', 'poster'], true)) {
                 // A resource property assignment can also occur in a callback.
             } elseif ($next === '(' && in_array($operation, ['fetch', 'sendBeacon', 'import', 'WebSocket', 'EventSource', 'Worker'], true)) {
@@ -196,7 +257,7 @@ function local_script_url(string $base, string $src): ?string {
     return 'https://' . $host . $path;
 }
 
-function inspect_frame_scripts(string $url, string $html, array &$result): void {
+function inspect_frame_scripts(string $url, string $html, array &$result, bool $loadAssets = true): void {
     $source = wp_parse_url($url, PHP_URL_HOST);
     $analysis = new FrameExpressions($source);
     $tags = new \WP_HTML_Tag_Processor($html);
@@ -216,7 +277,7 @@ function inspect_frame_scripts(string $url, string $html, array &$result): void 
             $code = $tags->get_modifiable_text();
         } else {
             $asset = local_script_url($url, (string) $src);
-            if (!$asset || isset($assets[$asset]) || count($assets) >= 2) {
+            if (!$loadAssets || !$asset || isset($assets[$asset]) || count($assets) >= 2) {
                 ++$stats['skipped'];
                 continue;
             }
@@ -230,6 +291,7 @@ function inspect_frame_scripts(string $url, string $html, array &$result): void 
                 ++$stats['skipped'];
                 continue;
             }
+            frame_cookie_rows($result, $source, 'script', frame_cookie_headers($response));
             $code = wp_remote_retrieve_body($response);
             if (strlen($code) >= 262144) $stats['limited'] = true;
         }
@@ -238,6 +300,7 @@ function inspect_frame_scripts(string $url, string $html, array &$result): void 
             ++$stats['checked'];
         }
     }
+    frame_cookie_rows($result, $source, 'code', $analysis->cookieHints);
     $stats['unresolved'] += $analysis->unresolved;
     $stats['limited'] = $stats['limited'] || $analysis->limited;
     foreach ($analysis->hosts as $host => $operation) {

@@ -59,6 +59,7 @@ function assess_host(string $host, array $signals, bool $candidate, bool $frame)
 function directory_page(): void {
     $index = cookie_directory();
     $timings = recent_lifetimes();
+    render_frame_lifetimes();
     measurement_summary($timings);
     $sources = ['verified' => 'Browser · nach Schreiben gelesen', 'scanner' => 'Chromium · Restlaufzeit', 'js' => 'JavaScript · Setzversuch', 'store' => 'Browser · Restlaufzeit',
         'header' => 'HTTP · Vorgabe', 'blocked' => 'HTTP · blockiert'];

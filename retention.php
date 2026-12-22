@@ -141,6 +141,7 @@ function apply_site_durations(array $rules, array $report, array $custom): array
 }
 
 function duration_source(string $id, array $service): string {
+    if (str_starts_with($service['duration'], 'HTTP-Vorgabe beim Frame-Abruf')) return 'Öffentlicher Frame-Abruf';
     $profile = extra_profiles()[$id] ?? null;
     if (!$profile || !isset(retention_references()[$profile['name']])) return '';
     [$label, , $url] = retention_references()[$profile['name']];

@@ -142,7 +142,7 @@ function dashboard(string $tab): void {
                 <?php endforeach;
             endforeach; ?>
         </section>
-        <?php render_script_results(); render_automation(); render_cloud(); render_transport(); ?>
+        <?php render_frame_lifetimes(); render_script_results(); render_automation(); render_cloud(); render_transport(); ?>
         <p>Browserberichte sind technische Hinweise. Der Inhalts-Scan führt kein JavaScript aus. Messpfade sind Hinweise. Die fachliche Zuordnung erfolgt unter Dienste & Einstellungen.</p>
     <?php endif; ?>
     </div>

@@ -31,7 +31,8 @@ function services(): array {
     }
     $custom = settings()['custom'];
     $rules = apply_site_durations(array_replace($defaults, $custom), get_option('kvc_site_durations', []), $custom);
-    return $services = apply_provider_durations($rules, provider_results(), $custom);
+    $rules = apply_provider_durations($rules, provider_results(), $custom);
+    return $services = apply_frame_durations($rules, get_option('kvc_frame_html', []), $custom);
 }
 
 function inventory(): array {
