@@ -20,7 +20,16 @@ function observe_curl($handle): void {
     record_curl_url((string) curl_getinfo($handle, CURLINFO_EFFECTIVE_URL));
 }
 
+// A loopback receiver used by a diagnostic is not evidence of a public
+// integration. Keep enforcement independent of evidence collection.
+function local_receiver(string $url): bool {
+    $host=strtolower(rtrim(trim((string)wp_parse_url($url,PHP_URL_HOST),'[]'),'.'));
+    return $host==='localhost' || str_ends_with($host,'.localhost') || $host==='::1' ||
+        (str_starts_with($host,'127.') && filter_var($host,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)!==false);
+}
+
 function record_curl_url(string $url, string $channel = 'curl'): void {
+    if (local_receiver($url)) return;
     $parts = wp_parse_url($url);
     if (!isset($parts['host']) || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)) {
         return;

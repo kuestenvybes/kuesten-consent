@@ -79,7 +79,7 @@ foreach (['active_plugins','kvc_sources','kvc_guard_plan','kvc_inventory','kvc_b
     test_hook('pre_update_option_'.$name,static fn($new,$old)=>$old);
 if ($argv[1]==='local') test_hook('pre_option_kvc_guard_preferences',static fn()=>['enabled'=>true,'overrides'=>[]]);
 require getenv('KVC_WP_ROOT').'/wp-load.php';
-if (Kueste\Consent\VERSION!=='1.18.0') throw new RuntimeException('Unexpected version');
+if (Kueste\Consent\VERSION!=='1.18.1') throw new RuntimeException('Unexpected version');
 if (empty($entryObserved) || ($entryRuns ?? 0)!==1) throw new RuntimeException('Plugin order or identity');
 $expected=$argv[1]==='custom';
 if ($argv[1]!=='local' && (Kueste\Consent\allowed('iawp')!==$expected || !array_key_exists('iawp',Kueste\Consent\choices()))) throw new RuntimeException('Receipt');

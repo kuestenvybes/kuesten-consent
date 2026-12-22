@@ -152,7 +152,7 @@ function local_check(): array {
         $pass = true;
         foreach ([[],[$id=>true],[$id=>false]] as $i=>$selection) {
             $denied = $match !== null && !permitted_for($match,$selection);
-            if ($denied !== ($id !== null && $i !== 1)) $pass = false;
+            if ($denied !== ($id !== null && ($i !== 1 || service_disabled($id)))) $pass = false;
         }
         if ($pass) ++$ok;
     }

@@ -81,3 +81,13 @@
 .kvc-review td { overflow-wrap:anywhere; vertical-align:middle; }
 .kvc-review td p { margin:5px 0 0; color:#48635e; font-size:12px; }
 .kvc-review .button-link { text-align:left; }
+
+#kvc-activity, .kvc-admin details[id^="kvc-edit-"] { scroll-margin-top: 60px; }
+#kvc-activity .kvc-check { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; }
+#kvc-activity .kvc-service-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#kvc-activity .kvc-service-actions form { margin:0; }
+#kvc-activity .kvc-check > span { grid-area:1/2; justify-self:start; }
+@media (max-width: 800px) {
+    #kvc-activity .kvc-check { grid-template-columns:minmax(0,1fr) auto; }
+    #kvc-activity .kvc-service-actions { grid-column:1/-1; }
+}

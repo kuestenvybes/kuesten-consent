@@ -45,6 +45,7 @@
     function edit(rule, expanded = false) {
         const index = next++;
         const card = document.createElement('details');
+        if (rule.id) card.id = 'kvc-edit-' + rule.id;
         const title = document.createElement('summary');
         title.textContent = rule.name || 'Neuer Dienst';
         const grid = document.createElement('div');
@@ -179,4 +180,19 @@
     }
     panel.addEventListener('input', refresh);
     refresh();
+})();
+
+(() => {
+    const activity = document.getElementById('kvc-activity');
+    if (!activity) return;
+    activity.addEventListener('click', event => {
+        const link = event.target.closest('a[href^="#kvc-edit-"]');
+        if (!link) return;
+        const editor = document.getElementById(link.hash.slice(1));
+        if (!editor) return;
+        event.preventDefault();
+        editor.open = true;
+        editor.scrollIntoView({block: 'start'});
+        editor.querySelector('input:not([type="hidden"])')?.focus({preventScroll: true});
+    });
 })();

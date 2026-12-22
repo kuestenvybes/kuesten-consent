@@ -193,7 +193,7 @@ function refused_handle(\CurlHandle $handle, array $ids): bool {
         $id = guard_measurement($url);
         $saving = wp_doing_ajax() && ($_POST['action'] ?? '') === 'kvc_record';
         if (!$ids || !$id || !isset(services()[$id])) return false;
-        if (did_action('init')) record_findings([$id=>true],[],[],[],'curl');
+        if (did_action('init') && !local_receiver($url)) record_findings([$id=>true],[],[],[],'curl');
         if ($saving || !allowed($id)) {
             record_blocks(['curl|' . $id]);
             return true;

@@ -48,8 +48,39 @@ function inventory(): array {
     return $record;
 }
 
+function service_states(): array {
+    return (array)get_option('kvc_service_states',[]);
+}
+
+function service_disabled(string $id): bool {
+    return !empty(service_states()[$id]['disabled']) && isset(services()[$id]) && !services()[$id]['essential'];
+}
+
+function disabled_services(): array {
+    return array_filter(array_intersect_key(services(),service_states()),static fn($s,$id)=>service_disabled($id),ARRAY_FILTER_USE_BOTH);
+}
+
+function set_service_disabled(string $id,bool $disabled): bool {
+    if (!isset(services()[$id]) || services()[$id]['essential']) return false;
+    if (service_disabled($id)===$disabled) return true;
+    $states=service_states();
+    $states[$id]=['disabled'=>$disabled,'epoch'=>wp_generate_uuid4()];
+    return update_option('kvc_service_states',$states,true);
+}
+
+add_action('admin_post_kvc_visibility',static function () {
+    if (!current_user_can('manage_options') || ($_SERVER['REQUEST_METHOD'] ?? '')!=='POST') wp_die('Zugriff verweigert.');
+    $id=sanitize_key($_POST['service'] ?? '');
+    $action=$_POST['state'] ?? '';
+    if (!is_string($action) || !in_array($action,['enable','disable'],true)) wp_die('Ungültige Auswahl.');
+    check_admin_referer('kvc_visibility_'.$id.'_'.$action);
+    if (!set_service_disabled($id,$action==='disable')) wp_die('Der Dienst konnte nicht geändert werden.');
+    wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent&tab=services#kvc-activity'));
+    exit;
+});
+
 function active_services(array $observed): array {
-    $services = services();
+    $services = array_diff_key(services(),disabled_services());
     $gated = array_intersect_key(gate_map(), array_flip((array) get_option('active_plugins', [])));
     return array_intersect_key($services, array_fill_keys(array_values($gated), true) + local_integrations() + $observed + array_diff_key(settings()['custom'], catalog()));
 }
@@ -90,7 +121,7 @@ function validate_settings($input): array {
             continue;
         }
         $defaults = array_intersect_key($builtins[$id], array_flip(['name', 'category', 'provider', 'purpose', 'privacy', 'duration', 'recipients']));
-        $updated = array_replace($defaults, array_intersect_key($old['custom'][$id] ?? [], $defaults), array_map('sanitize_text_field', array_intersect_key($fields, array_flip(['provider', 'purpose', 'privacy', 'duration', 'recipients']))));
+        $updated = array_replace($defaults, array_intersect_key($old['custom'][$id] ?? [], $defaults), array_map('sanitize_text_field', array_intersect_key($fields, array_flip(['name', 'provider', 'purpose', 'privacy', 'duration', 'recipients']))));
         if ($updated['duration'] === '' && isset(retention_references()[$defaults['name']])) {
             $updated['duration'] = $defaults['duration'];
         }
@@ -198,7 +229,7 @@ function settings_page(): void {
         $source = ['verified' => 'Nach Schreiben gelesen', 'header' => 'HTTP', 'blocked' => 'HTTP blockiert', 'js' => 'JavaScript', 'store' => 'Restlaufzeit'][$item['source']];
         $observations[$owner][] = $item['name'] . ' (' . $source . ') ' . duration_label($item['seconds']);
     }
-    $editable = array_intersect_key(services(), array_intersect_key($detected + $configured + $hints, catalog()));
+    $editable = array_intersect_key(services(), array_intersect_key($detected + disabled_services() + $configured + $hints, catalog()));
     $rows = [];
     foreach (array_diff_key($configured, catalog()) as $id => $service) {
         $rows[] = ['id' => $id] + array_diff_key($service, array_flip(['inline', 'plugins', 'essential']));
@@ -233,7 +264,7 @@ function settings_page(): void {
                 <p>Bisher wurden keine Dienste erkannt. Rufe auch Unterseiten mit Videos, Karten oder Shop-Funktionen ausgeloggt auf.</p>
             <?php endif; ?>
             <?php foreach ($editable as $id => $service) : ?>
-                <details>
+                <details id="kvc-edit-<?php echo esc_attr($id); ?>">
                     <summary>
                         <strong><?php echo esc_html($service['name']); ?></strong>
                         · <?php echo esc_html($service['category']); ?>
@@ -241,11 +272,11 @@ function settings_page(): void {
                         echo esc_html(isset($inventory['services'][$id]) ? 'Automatisch erkannt' :
                             (isset($hints[$id]) ? 'Hinweis aus Scan oder Plugin' : 'Angaben hinterlegt'));
                         ?>
-                        · <?php echo esc_html(!isset($detected[$id]) ? 'Inaktiv' : ($service['duration'] === '' ? 'Angaben fehlen' : 'Im Dialog auswählbar')); ?>
+                        · <?php echo esc_html(!isset($detected[$id]) ? (service_disabled($id) ? 'Deaktiviert' : 'Inaktiv') : ($service['duration'] === '' ? 'Angaben fehlen' : 'Im Dialog auswählbar')); ?>
                     </summary>
                     <p><?php echo esc_html('Hostregeln · ' . (implode(', ', $service['hosts']) ?: 'Signaturerkennung') . ' · Cookie-Muster · ' . (implode(', ', $service['cookies']) ?: 'Keine festen Muster')); ?></p>
                     <table class="form-table">
-                        <?php foreach (['purpose' => 'Zweck', 'provider' => 'Anbieter', 'recipients' => 'Empfänger', 'duration' => 'Speicherdauer', 'privacy' => 'Link zum Datenschutz'] as $field => $label) :
+                        <?php foreach (['name' => 'Dienstname', 'purpose' => 'Zweck', 'provider' => 'Anbieter', 'recipients' => 'Empfänger', 'duration' => 'Speicherdauer', 'privacy' => 'Link zum Datenschutz'] as $field => $label) :
                             $field_id = 'kvc-' . $id . '-' . $field;
                             // The derived HTTP text must never be saved as a manual override.
                             $value = $field === 'duration' ? ($configured[$id]['duration'] ?? catalog()[$id]['duration']) : $service[$field];
@@ -266,6 +297,7 @@ function settings_page(): void {
                     <?php if ($id === 'google-tag-manager') : ?>
                         <p>Trage die tatsächlichen Zwecke, Empfänger und Laufzeiten der Container-Tags ein. Konfiguriere im Container für jedes Tag die passende Einwilligung.</p>
                     <?php endif; ?>
+                    <button class="button button-primary" type="submit">Änderungen speichern</button>
                 </details>
             <?php endforeach; ?>
             <?php appearance_settings(); ?>

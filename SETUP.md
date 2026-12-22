@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.18.0/kuesten-consent-1.18.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.18.1/kuesten-consent-1.18.1.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -411,3 +411,11 @@ Unter **Healthcheck → PHP-Skripte und HTTP-Cronjobs** kann der Abgleich sofort
 Viele Shared Webhoster unterstützen Cronjobs über HTTP(S). Für einen bestehenden Aufruf in einem verwalteten Ordner ist keine Änderung des Zeitplans nötig. Die Automatik erstellt keine Cron-Zeitpläne, verschiebt keine Skripte und ändert weder Betriebssystem-Crontabs noch WordPress-Cron-Hooks fremder Plugins. CLI-Prozesse lesen keine .user.ini. Für sie muss der erzeugte Befehl beim jeweiligen Scheduler hinterlegt sein. Einen Cronjob gegen unbefugte Aufrufe separat absichern. Verzeichnis- und Konfigurationsschutz allein schützen den PHP-Endpunkt nicht.
 
 Zum Rückbau zuerst die Startregeln im Healthcheck ausschalten, speichern und die PHP-Cachefrist abwarten. Bei Deaktivierung und Deinstallation werden nur unveränderte eigene Konfigurationsdateien entfernt. Ordner, Skripte und geänderte Dateien bleiben bestehen. Die getrennte manuelle Einrichtung aus Version 1.17.0 bleibt für andere Verzeichnisse verfügbar.
+
+### Dienste verwalten ab 1.18.1
+
+Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen** führt „Bearbeiten“ direkt zum jeweiligen Dienst. Dort lassen sich unter anderem Name, Zweck, Anbieter, Empfänger, Speicherdauer und Datenschutzlink anpassen. Änderungen anschließend speichern.
+
+„Deaktivieren“ entfernt einen optionalen Dienst aus der öffentlichen Auswahl und sperrt ihn auch bei vorhandener Freigabe. Ein erneuter Scan hebt die Sperre nicht auf. Unter „Deaktivierte Dienste“ lässt sich die automatische Zuordnung wieder zulassen. Besucher müssen den Dienst erneut freigeben. Andere Entscheidungen bleiben erhalten. Erforderliche Funktionen lassen sich nicht deaktivieren.
+
+Lokale Testempfänger auf Loopback-Adressen gelten bei serverseitigen HTTP- und cURL-Aufrufen nicht mehr als Aktivitätsnachweis. Die Zielprüfung bleibt aktiv. Frühere Beobachtungen laufen nach 30 Tagen aus. Bei einem bekannten Fehlfund kann der betreffende Dienst direkt deaktiviert werden.

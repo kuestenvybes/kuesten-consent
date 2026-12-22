@@ -61,10 +61,10 @@ function server_request($response, $arguments, $url) {
     }
     if (!did_action('plugins_loaded')) return $response;
     $host = strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
-    if (!preg_match('/^[a-z0-9.-]{1,253}$/D', $host)) return $response;
+    if (!preg_match('/^[a-z0-9.-]{1,253}$/D', $host) && !local_receiver($url)) return $response;
     $refused = denied_server_service($url);
     if ($refused) record_blocks(['http|' . $refused]);
-    if (did_action('init')) {
+    if (did_action('init') && !local_receiver($url)) {
         $path = (string) wp_parse_url($url, PHP_URL_PATH);
         $id = $refused ?? measurement_service($host, $path, (string) wp_parse_url($url, PHP_URL_QUERY));
         if (!$id) {

@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 
 // A fully qualified \curl_exec cannot be replaced by a PHP namespace function.
 // Only suppress isolated measurement callbacks, never a shared transport.
-function direct_sender(string $code): ?string {
+function direct_sender(string $code, ?bool &$local=null): ?string {
     if (!class_exists(\PhpToken::class) || strlen($code)>32768) return null;
     $tokens = array_values(array_filter(\PhpToken::tokenize("<?php\n".$code),static fn($t)=>!$t->isIgnorable()));
     $id = null;
@@ -27,14 +27,16 @@ function direct_sender(string $code): ?string {
         if ($name!=='curl_init') continue;
         $arg=$tokens[$i+2] ?? null;
         if ($id || !$arg || $arg->id!==T_CONSTANT_ENCAPSED_STRING || ($tokens[$i+3]->text ?? '')!==')') return null;
-        $id=guard_measurement(substr($arg->text,1,-1));
+        $url=substr($arg->text,1,-1);
+        $local=local_receiver($url);
+        $id=guard_measurement($url);
         if (!$id) return null;
     }
     if (preg_match('/\b(?:CURLOPT_URL|CURLOPT_FOLLOWLOCATION|curl_reset|curl_copy_handle)\b/i',$code)) return null;
     return $functions===1 && $transfers===1 ? $id : null;
 }
 
-function callback_service($callback, array $files): ?string {
+function callback_service($callback, array $files): ?array {
     if (!$files) return null;
     try {
         if ($callback instanceof \Closure || (is_string($callback) && function_exists($callback))) {
@@ -52,15 +54,18 @@ function callback_service($callback, array $files): ?string {
     $code=file_get_contents($path,false,null,0,1048577);
     if (!is_string($code) || hash('sha256',$code)!==$files[$path]) return $cache[$key]=null;
     $lines=array_slice(explode("\n",$code),$r->getStartLine()-1,$r->getEndLine()-$r->getStartLine()+1);
-    return $cache[$key]=direct_sender(implode("\n",$lines));
+    $id=direct_sender(implode("\n",$lines),$local);
+    return $cache[$key]=$id ? [$id,$local] : null;
 }
 
 function restrict_senders(string $hook, array $files): void {
     foreach ($GLOBALS['wp_filter'][$hook]->callbacks ?? [] as $priority=>$callbacks) {
         foreach ($callbacks as $item) {
-            $id=callback_service($item['function'],$files);
-            if (!$id || !isset(services()[$id])) continue;
-            record_findings([$id=>true],[],[],[],'curl');
+            $signal=callback_service($item['function'],$files);
+            if (!$signal) continue;
+            [$id,$local]=$signal;
+            if (!isset(services()[$id])) continue;
+            if (!$local) record_findings([$id=>true],[],[],[],'curl');
             if ((!allowed($id) || (wp_doing_ajax() && ($_POST['action'] ?? '')==='kvc_record')) &&
                 remove_action($hook,$item['function'],$priority)) record_blocks(['curl|'.$id]);
         }

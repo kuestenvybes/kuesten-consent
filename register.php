@@ -84,7 +84,9 @@ function service_scope(string $id): string {
     if (!$service) return '';
     $plugins = array_keys(gate_map(), $id, true);
     sort($plugins);
-    return hash('sha256', wp_json_encode([$service, $plugins]));
+    $scope=[$service,$plugins];
+    if (isset(service_states()[$id]['epoch'])) $scope[]=service_states()[$id]['epoch'];
+    return hash('sha256', wp_json_encode($scope));
 }
 
 function record_action(string $event, string $parent, array $ids): string {
@@ -97,6 +99,9 @@ function receipt_choices(?array $row): array {
     $values = json_decode($row['selection'], true);
     if (!is_array($values) || !$values || array_filter($values, static fn($v) => !is_bool($v))) return [];
     $details = json_decode($row['disclosure'], true);
+    foreach (service_states() as $id=>$state) {
+        if (isset($values[$id]) && (!empty($state['disabled']) || $row['policy']!==policy_version())) $values[$id]=false;
+    }
     if ($row['policy'] !== policy_version()) {
         // Do not carry grants forward from an unknown policy.
         return ($details['plugin'] ?? '') === '1.11.0' && $row['policy'] === legacy_policy_version() ? $values : [];
@@ -145,6 +150,7 @@ function save_receipt(): void {
     }
     ajax_guard(record_action($event, $parent, array_keys($values)));
     $mode = $_POST['mode'] ?? '';
+    if (array_intersect_key($values,disabled_services())) wp_send_json_error('reload',409);
     $active = array_filter(services(), static fn($service, $id) => $service['essential'] || isset($values[$id]), ARRAY_FILTER_USE_BOTH);
     $optional = array_filter($active, static fn($service) => !$service['essential']);
     if (!$optional || array_diff_key($values, $optional) ||

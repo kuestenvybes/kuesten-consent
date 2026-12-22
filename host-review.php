@@ -109,10 +109,11 @@ function render_service_activity(array $inventory): void {
     $public = get_option('kvc_public_check', []);
     $labels = [
         'public' => 'Öffentlicher Seitenabruf', 'frontend' => 'Seitenausgabe', 'server' => 'Messendpunkt',
+        'curl'=>'cURL-Messziel', 'integration'=>'Integration', 'endpoint'=>'Lokaler Endpunkt',
         'header' => 'HTTP-Header', 'browser' => 'Browser-Meldung',
     ];
     ?>
-    <section class="kvc-panel">
+    <section class="kvc-panel" id="kvc-activity">
         <h2>Aktive Dienste · <?php echo count($active); ?></h2>
         <p>Auch ein vor der Übertragung gesperrter Ladeversuch zählt als Einbindung. Zeitangaben werden höchstens einmal pro Stunde und Quelle aktualisiert.</p>
         <?php if ($public) : ?>
@@ -120,7 +121,12 @@ function render_service_activity(array $inventory): void {
                 wp_date('d.m.Y H:i', $public['time']), $public['ok'], $public['failed'])); ?></p>
         <?php endif; ?>
         <?php if (!$active) : ?><p>Für die öffentliche Website liegen noch keine eindeutigen Einbindungen vor.</p><?php endif; ?>
-        <?php foreach ($active as $id => $service) :
+        <p>Deaktivierte Dienste verschwinden aus dem Banner und bleiben gesperrt. Eine erneute Aktivierung erfordert eine neue Freigabe für diesen Dienst.</p>
+        <?php $disabled=disabled_services();
+        foreach ([$active,$disabled] as $group=>$list) :
+            if ($group && $list) echo '<h3>Deaktivierte Dienste · '.count($list).'</h3>';
+            foreach ($list as $id => $service) :
+            $state=$group ? 'enable' : 'disable';
             $evidence = $inventory['evidence'][$id] ?? [];
             $manual = isset(settings()['custom'][$id]);
             ?>
@@ -131,10 +137,23 @@ function render_service_activity(array $inventory): void {
                     <p><?php echo esc_html(implode(', ', array_intersect_key($labels, $evidence)) . ' · ' . wp_date('d.m.Y H:i', max($evidence))); ?></p>
                 <?php endif; ?>
             </div>
-            <?php if (!$service['duration']) : ?><span class="review">Gesperrt · Angaben ergänzen</span>
+            <div class="kvc-service-actions">
+            <a class="button" href="#kvc-edit-<?php echo esc_attr($id); ?>">Bearbeiten</a>
+            <?php if (!$service['essential']) : ?>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                    <input type="hidden" name="action" value="kvc_visibility">
+                    <input type="hidden" name="service" value="<?php echo esc_attr($id); ?>">
+                    <input type="hidden" name="state" value="<?php echo esc_attr($state); ?>">
+                    <input type="hidden" name="_wpnonce" value="<?php echo esc_attr(wp_create_nonce('kvc_visibility_'.$id.'_'.$state)); ?>">
+                    <button class="button" type="submit"><?php echo $group ? 'Wieder aktivieren' : 'Deaktivieren'; ?></button>
+                </form>
+            <?php endif; ?>
+            </div>
+            <?php if ($group) : ?><span class="review">Ausgeblendet · Gesperrt</span>
+            <?php elseif (!$service['duration']) : ?><span class="review">Gesperrt · Angaben ergänzen</span>
             <?php else : ?><span class="good"><?php echo $service['essential'] ? 'Erforderlich' : 'Im Dialog'; ?></span><?php endif; ?>
             </div>
-        <?php endforeach; ?>
+        <?php endforeach; endforeach; ?>
     </section>
     <?php
 }
