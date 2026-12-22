@@ -108,6 +108,7 @@ add_action('admin_post_kvc_gate', static function (): void {
         sync_guard_plan();
         wp_die('Startschutz nicht eingerichtet. Pluginverzeichnis, Dateirechte und vorhandene Startdatei prüfen.');
     }
+    if ($enabled) prioritize_transport_guard();
     if ($enabled && !wp_next_scheduled('kvc_continue')) wp_schedule_single_event(time() + 10, 'kvc_continue');
     wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent#kvc-gate'));
     exit;
