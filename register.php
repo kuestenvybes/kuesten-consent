@@ -85,6 +85,7 @@ function service_scope(string $id): string {
     $plugins = array_keys(gate_map(), $id, true);
     sort($plugins);
     $scope=[$service,$plugins];
+    if ($id === JETPACK_STATS) $scope[] = STATS_PROOF;
     if (isset(service_states()[$id]['epoch'])) $scope[]=service_states()[$id]['epoch'];
     return hash('sha256', wp_json_encode($scope));
 }

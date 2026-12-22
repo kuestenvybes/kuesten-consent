@@ -194,7 +194,14 @@ function runtime_report(): void {
             foreach (services()[$id]['hosts'] ?? [] as $rule) {
                 if (str_contains($rule, '/') && ($item['rule'] ?? null) !== $rule) continue;
                 if (host_matches($host, explode('/', $rule)[0])) {
-                    $seen[$id] = true;
+                    if ($id === JETPACK_STATS) {
+                        $kind = $item['kind'] ?? '';
+                        if (!(($host === 'stats.wp.com' && $kind === 'stats-script') ||
+                            ($host === 'pixel.wp.com' && $kind === 'stats-view'))) continue;
+                        $seen[$id] = STATS_PROOF;
+                    } else {
+                        $seen[$id] = true;
+                    }
                     $signals[$host] = $id;
                     break;
                 }

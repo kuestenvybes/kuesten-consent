@@ -35,11 +35,16 @@ function services(): array {
     return $services = apply_frame_durations($rules, get_option('kvc_frame_html', []), $custom);
 }
 
+const JETPACK_STATS = 'kvc-jetpack-stats';
+const STATS_PROOF = 'stats-resource';
+
 function inventory(): array {
     $record = (array) get_option('kvc_inventory', []);
     if (!in_array($record['format'] ?? 0, [2, 3], true)) return [];
     $evidence = [];
     foreach ($record['evidence'] ?? [] as $id => $signals) {
+        // Old host-only observations cannot distinguish WooCommerce from Stats.
+        if ($id === JETPACK_STATS) $signals = array_intersect_key($signals, array_flip(['stats-frontend','stats-public','stats-browser']));
         $recent = array_filter($signals, static fn($time) => $time > time() - 30 * DAY_IN_SECONDS);
         if ($recent && isset(services()[$id])) $evidence[$id] = $recent;
     }

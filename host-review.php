@@ -108,6 +108,8 @@ function render_service_activity(array $inventory): void {
     $active = active_services($inventory['services'] ?? []);
     $public = get_option('kvc_public_check', []);
     $labels = [
+        'stats-frontend'=>'Statistikressource in der Seite', 'stats-public'=>'Statistikressource beim Seitenabruf',
+        'stats-browser'=>'Statistikressource im Browser',
         'public' => 'Öffentlicher Seitenabruf', 'frontend' => 'Seitenausgabe', 'server' => 'Messendpunkt',
         'curl'=>'cURL-Messziel', 'integration'=>'Integration', 'endpoint'=>'Lokaler Endpunkt',
         'header' => 'HTTP-Header', 'browser' => 'Browser-Meldung',

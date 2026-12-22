@@ -78,9 +78,22 @@ function script_group(\WP_HTML_Tag_Processor $tags): string {
     return is_string($id) && preg_match('/^(.+)-js(?:-(?:before|after|extra|translations))?$/D', $id, $match) ? $match[1] : '';
 }
 
+// WooCommerce Tracks and other Automattic clients share the pixel hosts.
+function stats_resource(string $url): bool {
+    $parts = wp_parse_url(trim($url));
+    $host = strtolower(rtrim($parts['host'] ?? '', '.'));
+    $path = $parts['path'] ?? '';
+    if ($host === 'stats.wp.com') return (bool)preg_match('~^/e(?:-[0-9]{6})?\.js$~D', $path);
+    if ($host !== 'pixel.wp.com' || $path !== '/g.gif') return false;
+    $query = $parts['query'] ?? '';
+    return preg_match('/(?:^|&)blog=[1-9][0-9]*(?:&|$)/D',$query) &&
+        preg_match('/(?:^|&)post=[0-9]+(?:&|$)/D',$query) && preg_match('/(?:^|&)v=[^&]+/',$query);
+}
+
 function filter_html(string $html): array {
     $tags = new \WP_HTML_Tag_Processor($html);
     $seen = $confirmed = [];
+    $stats = false;
     $unknown = [];
     $cookies = [];
     $storage = [];
@@ -89,7 +102,7 @@ function filter_html(string $html): array {
     $frames = [];
     $assets = [
         'SCRIPT' => ['src', 'data-src', 'data-rocket-src', 'data-litespeed-src', 'data-wpmeteor-src'], 'IFRAME' => ['src', 'srcdoc', 'data-src', 'data-lazy-src'],
-        'FRAME' => ['src'], 'IMG' => ['src', 'srcset', 'data-src', 'data-lazy-src', 'data-srcset', 'data-lazy-srcset'],
+        'AMP-PIXEL' => ['src'], 'FRAME' => ['src'], 'IMG' => ['src', 'srcset', 'data-src', 'data-lazy-src', 'data-srcset', 'data-lazy-srcset'],
         'SOURCE' => ['src', 'srcset', 'data-src', 'data-srcset'], 'LINK' => ['href', 'imagesrcset'],
         'VIDEO' => ['src', 'poster'], 'AUDIO' => ['src'], 'TRACK' => ['src'], 'EMBED' => ['src'],
         'OBJECT' => ['data'], 'IMAGE' => ['href', 'xlink:href'], 'USE' => ['href', 'xlink:href'],
@@ -116,6 +129,7 @@ function filter_html(string $html): array {
             } else {
                 $resource = resource_rules($value, $unknown, $hint);
                 $matched += $resource;
+                if (isset($resource[JETPACK_STATS]) && in_array($tag,['SCRIPT','IMG','AMP-PIXEL'],true) && stats_resource($value)) $stats = true;
                 if (in_array($tag, ['IFRAME', 'FRAME'], true)) {
                     $host = strtolower((string) wp_parse_url($value, PHP_URL_HOST));
                     if ($host !== wp_parse_url(home_url(), PHP_URL_HOST) && preg_match('/^[a-z0-9.-]{1,253}$/D', $host)) {
@@ -138,7 +152,9 @@ function filter_html(string $html): array {
                     $matched += $references;
                     preg_match_all('~(?:\b(?:fetch|sendBeacon|import|Worker|EventSource|importScripts)\s*\(|\.(?:open|setAttribute)\s*\(\s*["\x27](?:GET|POST|PUT|PATCH|HEAD|DELETE|src|href)["\x27]\s*,|\.(?:src|href)\s*=)\s*["\x27]((?:https?:)?//[^"\x27\s]+)~i', $text, $loads);
                     foreach ($loads[1] as $load) {
-                        $direct += match_url($load, $unknown);
+                        $loaded = match_url($load, $unknown);
+                        $direct += $loaded;
+                        if (isset($loaded[JETPACK_STATS]) && stats_resource($load)) $stats = true;
                     }
                 }
             }
@@ -232,5 +248,7 @@ function filter_html(string $html): array {
     if ($frames) {
         record_channel('frames', $frames);
     }
+    if ($stats) $confirmed[JETPACK_STATS] = STATS_PROOF;
+    else unset($confirmed[JETPACK_STATS]);
     return [$tags->get_updated_html(), $seen, $unknown, $cookies, $storage, $confirmed];
 }

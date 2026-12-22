@@ -29,9 +29,14 @@ function record_findings(array $seen, array $hosts, array $cookies = [], array $
     $old = inventory();
     $evidence = $old['evidence'] ?? [];
     $now = time();
-    foreach (array_intersect_key($seen, services()) as $id => $_) {
-        if (($evidence[$id][$origin] ?? 0) <= $now - HOUR_IN_SECONDS) {
-            $evidence[$id][$origin] = $now;
+    foreach (array_intersect_key($seen, services()) as $id => $proof) {
+        $source = $origin;
+        if ($id === JETPACK_STATS) {
+            if ($proof !== STATS_PROOF || !in_array($origin,['frontend','public','browser'],true)) continue;
+            $source = 'stats-' . $origin;
+        }
+        if (($evidence[$id][$source] ?? 0) <= $now - HOUR_IN_SECONDS) {
+            $evidence[$id][$source] = $now;
         }
     }
     $updated = ['format' => 3, 'evidence' => $evidence, 'services' => array_fill_keys(array_keys($evidence), true)];

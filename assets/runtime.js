@@ -140,7 +140,17 @@
         if (external) {
             const candidate = /\/(?:collect|pixel|beacon|analytics|telemetry|track|tracking|capture|events?|stats)(?:[./]|$)/i.test(path);
             if (!matched.length) report(host, '', candidate ? 'candidate' : 'resource');
-            for (const id of matched) report(host, id, id === measurement ? 'measurement' : 'resource', evidence.get(id));
+            for (const id of matched) {
+                if (id === 'kvc-jetpack-stats') {
+                    // Only send a fixed event type, never blog IDs, paths or query strings.
+                    if (host === 'stats.wp.com' && /^\/e(?:-[0-9]{6})?\.js$/.test(path)) report(host, id, 'stats-script');
+                    else if (host === 'pixel.wp.com' && path === '/g.gif' && /^[1-9][0-9]*$/.test(url.searchParams.get('blog') || '') &&
+                        /^[0-9]+$/.test(url.searchParams.get('post') || '') && url.searchParams.get('v')) report(host, id, 'stats-view');
+                    else report(host, '');
+                    continue;
+                }
+                report(host, id, id === measurement ? 'measurement' : 'resource', evidence.get(id));
+            }
             if (frame) report(host, matched[0] || '', 'frame', evidence.get(matched[0]));
         }
         const refused = matched.find(id => !config.rules[id]?.allowed);
