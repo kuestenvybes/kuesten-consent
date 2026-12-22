@@ -38,7 +38,10 @@ function transport_denied($target): bool {
     $id=guard_measurement($target);
     if (!$id || !isset(services()[$id])) return false;
     if (did_action('init')) record_findings([$id=>true],[],[],[],'curl');
-    if (did_action('plugins_loaded') && !(wp_doing_ajax() && ($_POST['action'] ?? '')==='kvc_record') && allowed($id)) return false;
+    if (!(wp_doing_ajax() && ($_POST['action'] ?? '')==='kvc_record')) {
+        // During plugin startup read the receipt without populating the later choices cache.
+        if (did_action('plugins_loaded') ? allowed($id) : permitted_for($id,receipt_choices(current_receipt()))) return false;
+    }
     record_blocks(['curl|'.$id]);
     return true;
 }

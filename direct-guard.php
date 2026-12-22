@@ -100,7 +100,7 @@ function render_direct_guard(): void {
     <p>Direkte PHP-Datei · <?php echo esc_html($last ? wp_date('d.m. H:i',$last['time']).' · '.($status ? 'HTTP '.$status : 'Nicht erreichbar') : 'Prüfung ausstehend'); ?>
     <?php if (!in_array($status,[403,404],true)) echo ' · Zugriff im Webserver prüfen'; ?></p>
     <p>Für direkte Messziele registrierte Namespaces · <?php echo esc_html(implode(', ',array_intersect($active,array_keys(automatic_names()))) ?: 'Keine'); ?></p>
-    <?php render_transports(); render_global_coverage(); ?>
+    <?php render_transports(); render_entry_guard(); render_global_coverage(); ?>
     <p>Die Zahl der Fundstellen ist kein Sperrnachweis. Die zusätzliche Prüfung greift bei passender Datei und rechtzeitigem Laden über Composer oder ein festes Profil. Andere globale Aufrufe benötigen Startschutz, einen erkannten Messcallback oder eine Integration an der Quelle.</p>
     <?php
 }

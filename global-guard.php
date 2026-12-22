@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 
 // Only replace function names. Never compile URLs, arguments or option values.
 // Restrict inference to one named class in a single unbracketed namespace.
-function global_transport_plan(string $source): array {
+function global_transport_plan(string $source,bool $entry=false): array {
     if (!class_exists(\PhpToken::class) || strlen($source)>1048576 ||
         !preg_match('/\bcurl_(?:exec|multi_add_handle)\b/i',$source)) return [];
     $tokens=array_values(array_filter(\PhpToken::tokenize($source),static fn($t)=>!$t->isIgnorable()));
@@ -18,7 +18,8 @@ function global_transport_plan(string $source): array {
             if ($ns!=='' || ($tokens[$i+2]->text ?? '')!==';') return [];
             $ns=$next.'\\';
         }
-        if ($t->id===T_CLASS && $prev!==T_DOUBLE_COLON) {
+        if ($entry && $t->id===T_HALT_COMPILER) return [];
+        if (!$entry && $t->id===T_CLASS && $prev!==T_DOUBLE_COLON) {
             if ($class!=='' || ($tokens[$i+1]->id ?? 0)!==T_STRING) return [];
             $class=$ns.$next;
         }
@@ -29,7 +30,9 @@ function global_transport_plan(string $source): array {
             $imports[$alias]=$original;
         }
         if ($t->id===T_FUNCTION && in_array($prev,[ord('{'),ord(',')],true) &&
-            ($tokens[$i+1]->id ?? 0)===T_STRING && $class==='') return [];
+            ($tokens[$i+1]->id ?? 0)===T_STRING && $class==='' &&
+            (!$entry || ($tokens[$i+2]->text ?? '')!=='(')) return [];
+        if ($entry && $t->id===T_FUNCTION && in_array(strtolower($next),$supported,true)) return [];
         if ($next!=='(' || !in_array($t->id,[T_NAME_FULLY_QUALIFIED,T_STRING],true) ||
             in_array($prev,[T_OBJECT_OPERATOR,T_NULLSAFE_OBJECT_OPERATOR,T_DOUBLE_COLON,T_FUNCTION,T_NEW,T_ATTRIBUTE,
                 T_AMPERSAND_NOT_FOLLOWED_BY_VAR_OR_VARARG],true)) continue;
@@ -37,16 +40,17 @@ function global_transport_plan(string $source): array {
         $bare=$t->id===T_STRING && !isset($imports[$name]) && $ns!=='';
         if ($t->id===T_STRING) $name=$imports[$name] ?? $name;
         if (!in_array($name,$supported,true)) continue;
-        if (!$class) return [];
+        if (!$class && !$entry) return [];
         $calls[]=[$t->pos,strlen($t->text),$name,$bare ? $ns.$name : ''];
     }
+    if ($entry) $class="@entry";
     if (!$class || !array_intersect(['curl_exec','curl_multi_add_handle'],array_column($calls,2))) return [];
     return [$class,$calls];
 }
 
 function global_transport_body(string $class,string $source,string $digest): ?string {
     if (!hash_equals($digest,hash('sha256',$source))) return null;
-    $plan=global_transport_plan($source);
+    $plan=global_transport_plan($source,$class==='@entry');
     if (!$plan || $plan[0]!==$class) return null;
     foreach (array_reverse($plan[1]) as [$pos,$length,$name,$local]) {
         if ($local && function_exists($local)) return null;

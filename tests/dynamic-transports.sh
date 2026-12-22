@@ -68,6 +68,17 @@ $clients=[
   return $client->min('var sample=1;');
  },
 ];
+if (getenv('KVC_BLOCKSY_TEST')==='1') {
+    foreach (['helpers.php','request.php'] as $file) {
+        if ((EntryReader::$status['blocksy-companion-pro/framework/helpers/'.$file] ?? '')!=='Mit Prüfung geladen')
+            throw new \RuntimeException('Missing entry guard: '.$file);
+    }
+    if (ini_get('allow_url_fopen')) throw new \RuntimeException('Expected cURL branch');
+    $clients=[
+        'helper'=>static fn($path)=>\blocksy_companion_load_xml_file($base.$path),
+        'request'=>static fn($path)=>(new \Blocksy\CurlRequest())->request($base.$path),
+    ];
+}
 $ok=true;
 foreach ($clients as $name=>$run) {
  foreach (['control','matomo.php','wp-json/iawp/search'] as $target) {
@@ -114,14 +125,17 @@ for mode in ('reject','custom','reject'):
     token=result['data']['token']
     headers['Cookie']=d['cookie']+'='+token
     print(mode,flush=True)
-    subprocess.run(['php','test.php',mode],input=token.encode(),check=True)
+    command=['php']
+    if os.getenv('KVC_BLOCKSY_TEST')=='1':
+        command+=['-d','allow_url_fopen=0']
+    subprocess.run(command+['test.php',mode],input=token.encode(),check=True)
 PY
 mkdir -p sink
 cat > sink/index.php <<'PHP'
 <?php
 if(PHP_SAPI!=='cli-server'||$_SERVER['REMOTE_ADDR']!=='127.0.0.1')exit;
 $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-if(!preg_match('~^/(raw|mollie|unirest|stripe|mixpanel|compiler)/(control|matomo\.php|wp-json/iawp/search)$~D',$path)){http_response_code(404);exit;}
+if(!preg_match('~^/(helper|request|raw|mollie|unirest|stripe|mixpanel|compiler)/(control|matomo\.php|wp-json/iawp/search)$~D',$path)){http_response_code(404);exit;}
 file_put_contents(dirname(__DIR__).'/requests',$path."\n",FILE_APPEND|LOCK_EX);
 header('Content-Type: application/json');echo str_starts_with($path,'/mollie/')?'{}':'1';
 PHP
