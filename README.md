@@ -38,7 +38,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei fehlender gültiger Auswahl und vorhandenen optionalen Diensten erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Bei geändertem Informationsstand wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.11.0/kuesten-consent-1.11.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.11.1/kuesten-consent-1.11.1.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 
