@@ -273,6 +273,9 @@ function settings_page(): void {
                 <tr><th scope="row"><label for="kvc-frame-domains">Weitere öffentliche Frame-Hosts</label></th>
                     <td><textarea id="kvc-frame-domains" class="large-text" name="kvc_frame_domains" rows="3"><?php echo esc_textarea(get_option('kvc_frame_domains', '')); ?></textarea>
                     <p class="description">Ein Hostname pro Zeile. Nur vertrauenswürdige öffentliche Einbettungen eintragen. Der Server ruft deren HTTPS-Pfade ohne Parameter für die Analyse ab. YouTube, Vimeo und Google Maps sind für typische Einbettungspfade voreingestellt.</p></td></tr>
+                <tr><th scope="row"><label for="kvc-recipients">Als eingebettete Website melden</label></th>
+                    <td><textarea id="kvc-recipients" class="large-text" name="kvc_recipients" rows="3" placeholder="https://www.beispiel.de player_id player_session"><?php echo esc_textarea(get_option('kvc_recipients', '')); ?></textarea>
+                    <p class="description">Nur auf der eingebetteten Website einrichten. Pro Zeile die genaue HTTPS-Adresse der vertrauenswürdigen übergeordneten Website ohne Pfad und die zulässigen Cookie-Namen angeben. Meldet bei abgemeldeten Besuchern nach Bestätigung durch die übergeordnete Seite nur Name und Restlaufzeit. Leer lassen deaktiviert den Versand. Fremde Dienste wie YouTube lassen sich hierüber nicht umstellen.</p></td></tr>
                 <tr><th scope="row"><label for="kvc-legal">Datenschutzerklärung</label></th>
                     <td><input id="kvc-legal" class="regular-text" type="url" name="kvc_settings[legal]" value="<?php echo esc_attr(settings()['legal']); ?>">
                     <p class="description">Leer lassen, um die WordPress-Datenschutzseite zu verwenden.</p></td></tr>
@@ -321,6 +324,7 @@ function matched_inventory_hosts(array $hosts): array {
 
 add_action('admin_init', static function (): void {
     register_setting('kvc_settings', 'kvc_retention', ['sanitize_callback' => __NAMESPACE__ . '\\validate_retention']);
+    register_setting('kvc_settings', 'kvc_recipients', ['sanitize_callback' => __NAMESPACE__ . '\\sanitize_frame_recipients']);
     register_setting('kvc_settings', 'kvc_frame_domains', ['sanitize_callback' => __NAMESPACE__ . '\\validate_frame_domains']);
     register_setting('kvc_settings', 'kvc_icon', ['sanitize_callback' => __NAMESPACE__ . '\\validate_icon']);
     register_setting('kvc_settings', 'kvc_erase', ['sanitize_callback' => 'absint']);
@@ -351,6 +355,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     delete_option('kvc_replay_runs');
     delete_option('kvc_probe_session');
     delete_option('kvc_frame_scan');
+    delete_option('kvc_frame_browser');
     delete_option('kvc_frame_html');
     delete_option('kvc_local_frames');
     wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent'));

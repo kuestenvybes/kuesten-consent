@@ -155,6 +155,7 @@ add_action('admin_post_kvc_export', static function (): void {
         'cloud_state' => get_option('kvc_cloud_state', []),
         'replay_runs' => get_option('kvc_replay_runs', []),
         'replay' => get_option('kvc_replay_report', []),
+        'frame_browser' => frame_browser_rows(),
         'frame_html' => get_option('kvc_frame_html', []),
         'local_frames' => get_option('kvc_local_frames', []),
         'frame_scan' => get_option('kvc_frame_scan', []),

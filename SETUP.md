@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.3.0/kuesten-consent-1.3.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.4.0/kuesten-consent-1.4.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -77,6 +77,35 @@ Unter **Einstellungen → Küsten Consent → Healthcheck → Hintergrundanalyse
 - Ein offener Backend-Tab prüft fällige Kopien nacheinander. Ohne geeigneten Tab warten sie bis zum nächsten Backend-Aufruf. Nach Erfolg ist dieselbe Kopie frühestens nach 24 Stunden erneut fällig. Eine abgebrochene Prüfung wird nach fünf Minuten, ein gemeldeter Fehler nach einer Stunde erneut versucht. Die Warteschlange wird zwischen Tabs geteilt. Für lange Sitzungen nach Ablauf der WordPress-Anmeldung oder des Sicherheitscodes die Seite erneut öffnen.
 - **Globale Handles** sind standardmäßig aktiviert. **Globale Handles und erkannte Namespaces** ergänzt die automatische Registrierung von bis zu 40 erkannten Funktionen aus der Quellcodeanalyse pro WordPress-Anfrage ab init, auch bei Cronjobs. Nur tatsächlich ausgeführte Codepfade liefern Laufzeitbefunde. Vorab auf einer Testseite prüfen. Bei Konflikten deaktiviert die Konstante `KVC_DISABLE_PROBES` mit dem Wert `true` in wp-config.php die Namespace-Prüfung. Bei aktivem nativem Beobachter oder OpenTelemetry entfällt die automatische Umleitung.
 - Mit **Automatik aus** entfallen automatische Namespace- und Handle-Prüfungen. Die bisherigen WordPress-HTTP-Hooks, optionale native Beobachter und ausdrücklich gestartete Einzeltests arbeiten unabhängig davon. Die Frame-Freigabe lässt sich durch Entfernen des Häkchens widerrufen.
+
+### Browsermessung in mitwirkenden Frames
+
+Die [Same-Origin-Policy](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy) trennt den Speicher verschiedener Websites. Ab 1.4.0 kann ein eingebetteter Dienst freiwillig die im eigenen Browserkontext sichtbaren Restlaufzeiten melden. Die Hauptseite liest das fremde Dokument nicht aus. Ein Eintrag auf der Hauptseite allein kann externe Anbieter wie YouTube oder Vimeo nicht zur Mitarbeit veranlassen.
+
+**Hauptseite.** Der direkte HTTPS-Frame muss genau einem optionalen Dienst mit passender Host- und Pfadregel zugeordnet sein. Beispiel für einen eigenen Dienst sind die Regel `player.beispiel.de/embed` und die konkreten Cookie-Namen `player_id` und `player_session`. Die Namen im Dienst sind auch Sperrregeln für die eigene Website. Prüfe deshalb, ob dort gleichnamige Cookies verwendet werden. Die Hauptseite öffnet den Meldekanal erst nach Einwilligung für den Dienst. Die normale Serveranalyse ist davon unabhängig.
+
+**Eingebettete Seite mit Küsten Consent.** Auf der eingebetteten Seite unter **Dienste & Einstellungen → Als eingebettete Website melden** pro Zeile einen vertrauenswürdigen Empfänger und seine freigegebenen Cookie-Namen eintragen. Im Beispiel ist die einbettende Hauptseite `www.beispiel.de`.
+
+```text
+https://www.beispiel.de player_id player_session
+```
+
+Höchstens acht Empfänger mit jeweils zwölf Namen sind möglich. Verwende genaue HTTPS-Ursprünge ohne Pfad, Port oder Platzhalter. Wähle nur vertrauenswürdige Websites, die eine wirksame Einwilligung einholen. Ein fremder Frame kann die Einwilligung der übergeordneten Website nicht selbst verifizieren. Beachte auch die eigenen Informations- und Einwilligungsanforderungen der eingebetteten Seite. Die WordPress-Integration sendet nur für abgemeldete Besucher. Zum Deaktivieren das Feld leeren, speichern und den Seitencache leeren.
+
+**Eigene Frames ohne WordPress.** Der Betreiber kann die Datei `assets/frame-reporter.js` auf der Frame-Domain bereitstellen und nach der erforderlichen Freigabe in die eingebettete Seite einbinden. Es ist kein zusätzliches Serverprogramm nötig. Die Datei enthält ausschließlich den Meldeweg. Sie setzt keine Cookies.
+
+```html
+<script src="/assets/frame-reporter.js"
+        data-kvc-parents='{"https://www.beispiel.de":["player_id","player_session"]}'></script>
+```
+
+**Messung.** Beide Seiten müssen per HTTPS über den Standardport laufen. Das Skript meldet seine Bereitschaft über [postMessage](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage) an einen ausdrücklich freigegebenen Ursprung. Die Hauptseite prüft das zugehörige Frame-Fenster und die Einwilligung. Der Frame prüft den Empfänger und verarbeitet über einen separaten MessageChannel nur die Schnittmenge der freigegebenen Namen. Der Browser muss die [Cookie Store API](https://developer.mozilla.org/en-US/docs/Web/API/CookieStore/getAll) unterstützen. Es wird weder eine zusätzliche Speicherberechtigung angefordert noch eine Sandbox gelockert.
+
+**Auswertung.** Unter **Katalog & Laufzeiten** und im **Healthcheck** erscheint die verbleibende Zeit bis zum gemeldeten Ablauf oder „Sitzung“. Ein beim Verbinden vorhandenes Cookie kann bereits älter sein. Bei einer Änderung wird erneut gelesen, sofern der Browser ein Änderungsereignis liefert. Ersetzungen können ohne Ereignis bleiben. Die Beobachtung sagt nichts über eine spätere Verlängerung oder frühere Löschung aus.
+
+Das Plugin speichert Dienstkennung, Host, Cookie-Name, Restlaufzeit, Messanlass und Zeitpunkt für bis zu 30 Tage mit höchstens 100 Einträgen. Der erste Messwert beim Verbinden wird pro Kombination höchstens stündlich aktualisiert. Die Laufzeitberichte enthalten keine Cookie-Werte oder vollständigen Frame-URLs. Sie sind unbestätigt und werden weder als Einwilligung noch als öffentliche Laufzeitangabe übernommen. Der Analyseexport enthält `frame_browser`. Das Zurücksetzen der Analyse entfernt die Messungen.
+
+**Grenzen.** Ein Frame ohne eigenes Skript, mit undurchsichtigem Ursprung (z. B. Sandbox ohne `allow-same-origin`), blockiertem Speicher oder ohne Cookie Store API bleibt ohne Bericht. HttpOnly-Cookies, mehrdeutige gleichnamige Cookies und indirekt verschachtelte Frames werden nicht ausgelesen. Die Schutzfunktionen des Browsers bleiben aktiv. Eine fehlende Meldung belegt keine Cookie-Freiheit.
 
 ### Laufzeiten isolierter Frames
 

@@ -95,6 +95,9 @@ function runtime_script(): void {
             'hosts' => $service['hosts'], 'essential' => $service['essential'],
             'allowed' => allowed($id),
         ];
+        if (!$service['essential'] && $rules[$id]['allowed'] && $service['hosts']) {
+            $rules[$id]['frameNames'] = frame_report_names($id, $service);
+        }
     }
     echo wp_get_script_tag([
         'id' => 'kvc-runtime',
@@ -117,6 +120,11 @@ function runtime_report(): void {
     $report = json_decode($raw, true);
     if (!is_array($report) || count($report) > 40) {
         wp_send_json_error(null, 400);
+    }
+    $frameTimes = wp_unslash($_POST['frameTimes'] ?? '');
+    if (is_string($frameTimes) && $frameTimes !== '' && strlen($frameTimes) <= 10000) {
+        $items = json_decode($frameTimes, true, 4);
+        if (is_array($items) && array_is_list($items)) store_frame_browser($items);
     }
     $metadata = wp_unslash($_POST['lifetimes'] ?? '');
     if (is_string($metadata) && strlen($metadata) <= 8000) {

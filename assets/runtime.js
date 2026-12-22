@@ -93,6 +93,87 @@
     }
 
     const nativeFetch = window.fetch.bind(window);
+    // Direct HTTPS frames must explicitly opt in from their own origin.
+    // Accept only a live iframe matching one unambiguous consented service.
+    const channels = new Map();
+    const browserQueue = new Map();
+    let browserTimer, handshakes = 0, browserCount = 0;
+    function frameService(frame, origin) {
+        if (!frame.isConnected || frame.hasAttribute('srcdoc') ||
+            (frame.hasAttribute('sandbox') && !frame.sandbox.contains('allow-same-origin'))) return;
+        let url;
+        try { url = new URL(frame.src); } catch { return; }
+        if (url.protocol !== 'https:' || url.port || url.username || url.password || url.origin !== origin ||
+            url.origin === location.origin) return;
+        const matching = rules.filter(([, rule]) => rule.hosts.some(pattern => {
+            const [domain, ...parts] = pattern.split('/');
+            const path = '/' + parts.join('/');
+            return (url.hostname === domain || url.hostname.endsWith('.' + domain)) &&
+                (!parts.length || url.pathname === path || url.pathname.startsWith(path.replace(/\/$/, '') + '/'));
+        }));
+        if (matching.length !== 1) return;
+        const [id, service] = matching[0];
+        if (!service.allowed || service.essential || !service.frameNames?.length) return;
+        return {id, host: url.hostname, names: service.frameNames};
+    }
+    function disconnectFrames() {
+        for (const port of channels.values()) {
+            port.postMessage('stop');
+            port.close();
+        }
+        channels.clear();
+        clearTimeout(browserTimer);
+        browserQueue.clear();
+    }
+    async function sendFrameTimes() {
+        browserTimer = undefined;
+        const batch = [...browserQueue.values()];
+        browserQueue.clear();
+        if (!batch.length) return;
+        try {
+            await nativeFetch(config.endpoint, {
+                method: 'POST', mode: 'same-origin', headers: {'X-KVC': '1'},
+                body: new URLSearchParams({action: 'kvc_runtime', _ajax_nonce: config.nonce,
+                    report: '[]', frameTimes: JSON.stringify(batch)})
+            });
+        } catch { /* Do not retry or affect consent decisions. */ }
+    }
+    if (window === window.top && window.isSecureContext && location.protocol === 'https:' &&
+        rules.some(([, rule]) => rule.frameNames?.length)) {
+        window.addEventListener('pagehide', disconnectFrames);
+        window.addEventListener('message', event => {
+            if (event.data?.type !== 'kvc:ready:1' || !event.origin.startsWith('https://') || !event.source ||
+                handshakes >= 32 || channels.has(event.source)) return;
+            const frame = [...document.querySelectorAll('iframe')].find(item => item.contentWindow === event.source);
+            if (!frame) return;
+            const target = frameService(frame, event.origin);
+            if (!target) return;
+            const {port1, port2} = new MessageChannel();
+            handshakes++;
+            channels.set(event.source, port1);
+            const {id, host, names} = target;
+            port1.onmessage = ({data}) => {
+                if (data?.type === 'kvc:close:1' && channels.get(event.source) === port1) {
+                    channels.delete(event.source);
+                    port1.close();
+                    return;
+                }
+                if (browserCount >= 40 || channels.get(event.source) !== port1 || frame.contentWindow !== event.source ||
+                    frameService(frame, event.origin)?.id !== id) return;
+                const {name, seconds, source} = data || {};
+                if (!names.includes(name) || !['initial', 'change'].includes(source) || !Number.isSafeInteger(seconds) ||
+                    (seconds !== -1 && (seconds < 1 || seconds > 3155760000))) return;
+                browserCount++;
+                browserQueue.set([id, host, name, source].join('|'), {id, host, name, source, seconds});
+                if (browserQueue.size >= 16) {
+                    clearTimeout(browserTimer);
+                    void sendFrameTimes();
+                } else browserTimer ??= setTimeout(sendFrameTimes, 300);
+            };
+            event.source.postMessage({type: 'kvc:measure:1', names}, event.origin, [port2]);
+        });
+    }
+
     // Report attributes only. A successful setter call does not prove persistence.
     const timings = new Map();
     const readbacks = new Set();
