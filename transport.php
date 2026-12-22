@@ -200,7 +200,11 @@ function scan_curl_component(string $source, bool $retry = false): array {
             $signals = guard_signals($code);
             $result['signals'] = ($result['signals'] ?? []) + $signals;
             $result['file_names'] = [];
+            $before = $result['calls'];
             find_curl_calls($code, $relative, $result);
+            if ($result['calls'] > $before && stripos($code,'curl_init') !== false && count($result['sender_files'] ?? []) < 120) {
+                $result['sender_files'][$relative] = $digests[$relative];
+            }
             if ($signals) $result['guard_names'] = ($result['guard_names'] ?? []) + $result['file_names'];
             unset($result['file_names']);
         }

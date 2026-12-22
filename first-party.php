@@ -30,7 +30,7 @@ function local_profiles(): array {
 }
 
 function local_actions(): array {
-    return ['wpforms_analytics_snapshot'=>'wpforms-stats','cartflows_save_cart_abandonment_data'=>'cart-recovery'];
+    return ['kvc_iawp_click'=>'iawp','wpforms_analytics_snapshot'=>'wpforms-stats','cartflows_save_cart_abandonment_data'=>'cart-recovery'];
 }
 
 function local_paths(): array {
@@ -122,6 +122,7 @@ add_filter('mailpoet_is_cookie_tracking_enabled', static function ($enabled) {
 function local_integrations(): array {
     $ids = [];
     foreach (local_actions() as $action=>$id) {
+        if ($action === 'kvc_iawp_click') continue;
         // Our guard is always present. Require a second, actual handler.
         foreach (['wp_ajax_nopriv_', 'wp_ajax_'] as $prefix) {
             $callbacks = $GLOBALS['wp_filter'][$prefix.$action]->callbacks ?? [];
@@ -193,7 +194,7 @@ function render_local_checks(array $blocks): void {
         <td><?php echo esc_html($layers[$id]); ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>
-    <p>Direkt aufgerufene PHP-Dateien außerhalb von WordPress, etwa der Klick-Endpunkt von Independent Analytics, sind nur im geschützten Browser kontrollierbar. Newsletter-Öffnungen in Mailprogrammen sind davon unabhängig.</p>
+    <p>Für eigenständige PHP-Dateien außerhalb von WordPress ist zusätzlich eine Webserver-Sperre nötig. Newsletter-Öffnungen in Mailprogrammen sind davon unabhängig.</p>
     <p>Automatisch nachgeprüfte Komponenten · <?php echo count($retries); ?> · Noch unvollständig · <?php echo count($partial); ?></p>
     <?php if ($partial) echo '<p>'.esc_html(implode(', ',array_keys($partial))).'</p>';
 }

@@ -65,7 +65,10 @@ function guard_dependencies(array $files): array {
 // In mixed components match a measurement endpoint, never a whole API host.
 function guard_measurement(string $url): ?string {
     $host = strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
+    if (!in_array(strtolower((string)wp_parse_url($url,PHP_URL_SCHEME)),['http','https'],true)) return null;
     $path = (string) wp_parse_url($url, PHP_URL_PATH);
+    if (in_array($host,['api.mixpanel.com','api-eu.mixpanel.com','api-js.mixpanel.com'],true) &&
+        in_array(rtrim($path,'/'),['/track','/engage','/import','/groups'],true)) return 'kvc-mixpanel';
     if ($host === 'www.facebook.com' && rtrim($path, '/') === '/tr') return 'meta-pixel';
     if (host_matches($host, 'clarity.ms') && $path === '/collect') return 'microsoft-clarity';
     if ($host === 'plausible.io' && rtrim($path,'/') === '/api/event') return 'kvc-plausible';
@@ -110,15 +113,16 @@ function guard_plan(array $files, array $sources, array $required): array {
             $mode = 'gate';
             $reason = 'Geprüftes Einzelprofil und passender PHP-Dateistand';
         } else {
-            // Only consider unambiguous namespaces from files with tracking evidence.
-            foreach ($source['guard_names'] ?? [] as $ns=>$found) {
+            // Mixed libraries also receive URLs from callers outside the scanned file.
+            foreach ($source['probes'] ?? [] as $ns=>$functions) {
+                if (empty($functions['curl_exec']) && empty($functions['curl_multi_add_handle'])) continue;
                 $owner = $owners[strtolower($ns)] ?? [];
                 if (empty($owner['declared']) && array_keys($owner['probes'] ?? []) === [$key] &&
                     strcasecmp($ns, __NAMESPACE__) !== 0) $names[] = strtolower($ns);
             }
-            if ($names && array_intersect($ids, ['google-analytics','matomo','meta-pixel','tiktok-pixel','microsoft-clarity','kvc-plausible','kvc-posthog','kvc-linkedin-insight-tag','kvc-pinterest-tag'])) {
+            if ($names) {
                 $mode = 'selective';
-                $reason = 'Einzelprüfung erkannter Messziele';
+                $reason = 'Dynamische cURL-Ziele vor Versand prüfen';
             } elseif ($ids || !empty($source['calls'])) {
                 $reason = 'Kein eindeutiger Startschutz oder geeigneter Einzelaufruf';
             } else {
@@ -158,7 +162,7 @@ function sync_guard_plan(): void {
             continue;
         }
         if ($row['mode'] === 'selective') {
-            foreach ($row['names'] as $ns) $names[$ns] = $row['ids'];
+            foreach ($row['names'] as $ns) $names[$ns] = $row['ids'] ?: ['@targets'];
         }
     }
     // Never discard manual rules for temporarily inactive plugins during a scan.
@@ -186,7 +190,9 @@ function refused_handle(\CurlHandle $handle, array $ids): bool {
     if (is_string($url) && $url !== '') {
         $id = guard_measurement($url);
         $saving = wp_doing_ajax() && ($_POST['action'] ?? '') === 'kvc_record';
-        if ($id && in_array($id, $ids, true) && ($saving || !allowed($id))) {
+        if (!$ids || !$id || !isset(services()[$id])) return false;
+        if (did_action('init')) record_findings([$id=>true],[],[],[],'curl');
+        if ($saving || !allowed($id)) {
             record_blocks(['curl|' . $id]);
             return true;
         }

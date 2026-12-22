@@ -62,7 +62,7 @@ function render_enforcement(): void {
         <p id="kvc-check-result" role="status">Browser-Selbsttest ausstehend</p>
         <p>Der Test verwendet lokale Testregeln in einem separaten Frame. Er prüft keine Live-Seiten oder direkten cURL-Aufrufe fremder Plugins.</p>
         <script defer src="<?php echo esc_url(plugins_url('assets/enforcement.js', __FILE__) . '?ver=' . VERSION); ?>" data-local="<?php echo esc_attr(wp_json_encode([local_paths(),local_actions()])); ?>" data-runtime="<?php echo esc_url($runtime); ?>"></script>
-        <?php render_local_checks($rows); ?>
+        <?php render_local_checks($rows); render_direct_guard(); ?>
         <h3>Letzte Sperren</h3>
         <p>Je Dienst und Kanal, auf eine Meldung pro Minute begrenzt. Browserberichte sind ungeprüft. Unbekannte externe Ressourcen unter „Dienste &amp; Einstellungen“ zuordnen. Direkte Aufrufe bereits geladener Plugins sind nur über passende Schnittstellen kontrollierbar.</p>
         <?php if (!$rows) : ?><p>Keine Sperren in den letzten 30 Tagen gemeldet.</p>

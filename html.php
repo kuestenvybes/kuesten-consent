@@ -155,6 +155,7 @@ function filter_html(string $html): array {
             };
             if ($tags->get_attribute('id') === 'independent-analytics-script' ||
                 (str_contains($text,'iawp/search') && str_contains($text,'sendRequest('))) $owner = 'iawp';
+            if ($owner === 'iawp') $tags->set_modifiable_text(click_script($text));
             if ($owner) $direct[$owner] = $matched[$owner] = true;
             if (str_contains($source,'/insta-gallery/')) {
                 $confirmed['instagram-api'] = $confirmed['instagram-media'] = true;

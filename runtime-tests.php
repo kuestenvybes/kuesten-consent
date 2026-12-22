@@ -108,6 +108,16 @@ function active_probe(): array {
     return $session;
 }
 
+// Install selective wrappers before plugins run their plugins_loaded callbacks.
+add_action('plugins_loaded', static function (): void {
+    $names = automatic_names();
+    if (!$names || !function_exists('curl_getinfo')) return;
+    $eligible = array_filter(probe_candidates(),static fn($c)=>$c[1] !== 'curl_multi_info_read' && isset($names[strtolower($c[0])]));
+    foreach (array_slice($eligible,0,40) as $candidate) {
+        if (install_probe(...$candidate)) $GLOBALS['kvc_installed_names'][strtolower($candidate[0])] = true;
+    }
+}, PHP_INT_MIN);
+
 add_action('init', static function (): void {
     $session = active_probe();
     $mode = background_mode();
@@ -133,7 +143,7 @@ add_action('init', static function (): void {
             unset($candidates[$key]);
         }
         if ($auto) {
-            $installed = 0;
+            $installed = count($GLOBALS['kvc_installed_names'] ?? []);
             $candidates = array_filter($candidates, static fn($c) => $c[1] !== 'curl_multi_add_handle' || $mode === 'guard' || isset($names[strtolower($c[0])]));
             if (!$general) {
                 $candidates = array_filter($candidates, static fn($c) => $c[1] !== 'curl_multi_info_read' && isset($names[strtolower($c[0])]));

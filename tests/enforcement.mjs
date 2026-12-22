@@ -114,7 +114,7 @@ try {
     await page.waitForFunction(()=>document.querySelector('#kvc-check-result').textContent.length);
     const result=await page.locator('#kvc-check-result').textContent();
     console.log(result);
-    assert.match(result,/(?:29 von 29|28 von 28)/);
+    assert.match(result,/(?:31 von 31|30 von 30)/);
     assert.deepEqual(errors,[]);
     assert.deepEqual(hits,[]);
 } finally { await browser.close(); }

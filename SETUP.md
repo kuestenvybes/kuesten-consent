@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.12.0/kuesten-consent-1.12.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.13.0/kuesten-consent-1.13.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -17,7 +17,7 @@
 | Automatische Auswahl | Bedingung und Reichweite |
 | --- | --- |
 | Startschutz | Eindeutiges Profil, vollständiger Scan, passender Pluginpfad und PHP-Dateistand, keine von aktiven Plugins deklarierte Abhängigkeit. Geprüfte PHP-Dateistände für GA Google Analytics 20260810, 20261108 und 20261112, Hotjar 1.0.14 bis 1.0.16 und Fathom Analytics 3.3.1. |
-| Einzelprüfung | Eindeutiger PHP-Namespace mit passender Fundstelle und Messhinweis. Ab init werden geeignete unqualifizierte Aufrufe von curl_exec und curl_multi_add_handle in bis zu 40 Namespaces geprüft. Die Automatik prüft den ursprünglichen Zielpfad und die Einwilligung für unterstützte Analytics-, Matomo-, Meta-, TikTok-, PostHog-, Plausible-, LinkedIn-, Pinterest- oder Clarity-Messziele. Sie lässt die ursprünglichen Weiterleitungsoptionen unverändert. |
+| Einzelprüfung | Eindeutiger PHP-Namespace mit passender Fundstelle. Ab plugins_loaded werden geeignete unqualifizierte Aufrufe von curl_exec und curl_multi_add_handle an bis zu 40 Funktionsnamen geprüft. Die Automatik prüft den ursprünglichen Zielpfad und die Einwilligung für unterstützte Analytics-, Matomo-, Meta-, TikTok-, PostHog-, Plausible-, LinkedIn-, Pinterest- oder Clarity-Messziele. Sie lässt die ursprünglichen Weiterleitungsoptionen unverändert. |
 | Prüfung offen | Unter anderem unbekannter Versionsstand, deklarierte Abhängigkeit, Scanlimit, Namenskonflikt oder kein kontrollierbarer Aufruf. Hier wird keine neue automatische Startsperre angelegt. |
 | Normaler Start | Kein passender Messhinweis oder ausdrückliche Ausnahme. Die bisherigen WordPress- und Browserregeln sind unabhängig davon wirksam. |
 
@@ -337,3 +337,19 @@ Ab Version 1.12.0 sind die integrierten Regeln ohne Einrichtung eines MU-Plugins
 Die automatische Erkennung nutzt beobachtete Skripte und aktive Schnittstellen. Bei unbekannten lokalen Messpfaden und AJAX-Aktionen erscheinen nur allgemeine Hinweise, keine Formularwerte. Der Healthcheck trennt simulierte Regeln, beobachtete Sperren und unvollständige Scans. Der tägliche WordPress-Cron prüft lokale Zuordnungen. Beim Öffnen des Healthchecks führt der Browser zusätzliche Tests mit simuliertem Versand aus. Große Komponenten werden einmal pro Scan mit erweitertem Limit erneut geprüft. Übersprungene Dateien bleiben sichtbar.
 
 Direkte Anfragen an eigenständige PHP-Dateien wie iawp-click-endpoint.php laufen außerhalb von WordPress. Die Browserregeln schützen die eingebundene Seite. Für eine serverseitige Sperre solcher Direktaufrufe ist eine Integration im Zielskript oder Webserver erforderlich. Serverseitige Hintergrundaufgaben, Zugriffe anderer HTTP-Clients und Newsletter-Öffnungen in Mailprogrammen sind nicht vollständig kontrollierbar. Der Widerruf stoppt künftige erfasste Messungen. Er löscht keine vorhandenen Fremddaten und storniert keine bereits geplanten E-Mails. Vor dem Einsatz Speicherfristen und die separate Erlaubnis für Erinnerungsmails prüfen.
+
+
+## Klickmessung und direkte Aufrufe
+
+Die neue WordPress-AJAX-Aktion `kvc_iawp_click` nimmt POST-Anfragen des gefilterten Independent-Analytics-Skripts entgegen. Sie prüft Einwilligungsbeleg und Herkunft. Ohne gültige Freigabe für Independent Analytics antwortet WordPress mit HTTP 403. Die kostenlose Ausgabe speichert über diese Route keine Klicks. Die Übergabe an einen Pro-Handler erfordert einen passenden PHP-Dateistand, dieselbe Website und konfliktfreie Funktionsnamen. Unbekannte Handler werden nicht ausgeführt. Die Freigabe einer neuen Handler-Version erfordert eine Kompatibilitätsprüfung.
+
+Die bisherige Datei läuft außerhalb von WordPress. Den direkten Zugriff darauf am Webserver gesperrt lassen. Der Healthcheck zeigt das Ergebnis eines leeren anonymen POST beim öffentlichen Seitencheck. Bei HTTP 200 die Sperre auf dem Hosting prüfen. Unter Apache mit mod_rewrite kann oberhalb des WordPress-Blocks in der .htaccess der Website eine Regel für den tatsächlichen Installationspfad verwendet werden. Vorher sichern und vorhandene Verbote beibehalten.
+
+~~~apache
+RewriteEngine On
+RewriteRule ^wp-content/plugins/independent-analytics/iawp-click-endpoint\.php(?:/.*)?$ - [F,NC,L]
+~~~
+
+Unter **Healthcheck → cURL** die automatische Schutzwahl aktivieren und nach dem Scan die registrierten Namespaces prüfen. Die selektive Prüfung benötigt keine zusätzliche Installation. Sie lässt unbekannte Ziele und Weiterleitungsoptionen unverändert. Eine Ablehnung gilt für erkannte Messziele auch dann, wenn die URL erst beim Aufruf übergeben wird. Die Automatik prüft das anfängliche Ziel. Shop- und Zahlungsplugins sind von der automatischen Start- und Namespace-Auswahl ausgenommen.
+
+Für explizite globale Aufrufe erkennt der Scan zusätzlich isolierte Messfunktionen mit festem Ziel und einer einzelnen Übertragung. Die Laufzeitprüfung gleicht die Datei mit dem Scan ab und entfernt eine solche Funktion bei fehlender Freigabe nur für die aktuelle Anfrage. Unterstützt sind init, wp_loaded, wp, template_redirect, wp_head, wp_footer und shutdown. Die Funktion muss bei Beginn der Aktion bereits registriert sein. Unbekannte oder gemischte Callback-Funktionen, bereits gebundene Aufrufstellen, dynamische globale Aufrufe und unabhängige PHP-Prozesse bleiben Grenzen. Für diese Fälle den Versand an der Quelle steuern oder nur bei reinen Tracking-Plugins den Startschutz verwenden.
