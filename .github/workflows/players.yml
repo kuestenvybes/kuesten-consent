@@ -1,0 +1,42 @@
+name: Player cookie reference
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 6 * * 2'
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix scanner --ignore-scripts && node scanner/reference.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference
+          path: data/players.json
+          retention-days: 1
+  publish:
+    needs: measure
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reference
+      - name: Update only the reference file on the dedicated branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/contents/data/players.json"
+          sha=$(gh api "$endpoint?ref=player-data" --jq .sha)
+          gh api --silent -X PUT "$endpoint" -f branch=player-data -f sha="$sha" \
+            -f message="Refresh Chrome player observations" -f content="$(base64 -w0 players.json)"
