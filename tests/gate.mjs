@@ -43,6 +43,6 @@ try {
     }
     await page.goto('http://127.0.0.1:8899/?mixed_test=1');
     const mixed = (await log()).slice(previous.length);
-    assert.deepEqual(mixed,['/essential']);
+    assert.deepEqual(mixed,['/essential','/essential']);
     console.log('Mixed plugin: tracking blocked, control reached receiver');
 } finally { await browser.close(); }

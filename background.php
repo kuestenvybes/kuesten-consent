@@ -126,7 +126,7 @@ function render_automation(): void {
                 </select>
             </label>
             <p>Bei WordPress-Anfragen einschließlich Cronjobs prüfen wir erhaltene globale Handles mit HTTP-Antwort. Die erweiterte Prüfung leitet geeignete cURL-Aufrufe ab init im PHP-Namespace um. Spät geladene gleichnamige Funktionen können Konflikte verursachen. Vor dem Einsatz auf einer Testseite prüfen.</p>
-            <p>Die Option „Einzelaufrufe“ prüft unqualifizierte curl_exec-Aufrufe nach der Analyse ab init gegen die Serverregeln. Gesperrte Ziele liefern false. Automatische Weiterleitungen am Handle werden auch bei Freigabe abgeschaltet. Globale, importierte und parallele Aufrufe bleiben außerhalb dieses Modus.</p>
+            <p>Die Option „Einzelaufrufe“ prüft unqualifizierte curl_exec-Aufrufe nach der Analyse ab init gegen die Serverregeln. Gesperrte Ziele liefern false. Automatische Weiterleitungen am Handle werden auch bei Freigabe abgeschaltet. Geeignete curl_multi_add_handle-Aufrufe werden vor dem Einreihen geprüft. Globale und importierte Aufrufe bleiben außerhalb dieses Modus.</p>
             <?php if (in_array(background_mode(), ['all', 'guard'], true)) : ?>
                 <p><?php echo esc_html(sprintf('%d mögliche Funktionen · %d automatisch in dieser Anfrage registriert · maximal 40',
                     count(probe_candidates()), apply_filters('kvc_installed_probes', 0))); ?></p>

@@ -116,7 +116,7 @@ function runtime_script(): void {
         }
     }
     echo wp_get_script_tag([
-        'id' => 'kvc-runtime',
+        'id' => 'kvc-runtime', 'data-no-optimize' => '1', 'data-cfasync' => 'false',
         'src' => plugins_url('assets/runtime.js', __FILE__) . '?ver=' . VERSION,
         'data-config' => wp_json_encode([
             'protected' => array_values(array_map('constant', array_filter(['AUTH_COOKIE','SECURE_AUTH_COOKIE','LOGGED_IN_COOKIE','TEST_COOKIE','PASS_COOKIE'], 'defined'))),

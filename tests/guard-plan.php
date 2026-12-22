@@ -37,3 +37,21 @@ foreach (['https://api.mollie.com/v2/payments','https://shop.example/checkout','
 $assert(\Kueste\Consent\guard_measurement('https://example.test/matomo.php')==='matomo','Matomo endpoint');
 $assert(\Kueste\Consent\guard_measurement('https://graph.facebook.com/v19.0/123/events')==='meta-pixel','Meta endpoint');
 echo "Guard selection, dependencies, mixed functions, collisions and unknown revisions OK\n";
+foreach (['woocommerce/woocommerce.php','woocommerce-germanized/woocommerce-germanized.php',
+    'mollie-payments-for-woocommerce/mollie-payments-for-woocommerce.php'] as $entry) {
+    $assert(guard_plan([$entry],['Plugin · '.$entry=>$sources['Plugin · '.$mixed]],[])[$entry]['mode']==='normal','Core shop must remain available');
+}
+foreach (['https://plausible.io/api/event'=>'kvc-plausible','https://eu.i.posthog.com/i/v0/e/'=>'kvc-posthog',
+    'https://px.ads.linkedin.com/collect/'=>'kvc-linkedin-insight-tag','https://ct.pinterest.com/v3/'=>'kvc-pinterest-tag'] as $url=>$id) {
+    $assert(\Kueste\Consent\guard_measurement($url)===$id && isset(\Kueste\Consent\services()[$id]),$url);
+}
+echo "Shop exclusions and additional measurement paths OK\n";
+if (function_exists('curl_multi_init')) {
+    $multi=curl_multi_init();
+    $handle=curl_init('https://metrics.invalid/matomo.php');
+    $assert(\Kueste\Consent\monitored_curl_multi_add_handle($multi,$handle)===CURLM_BAD_EASY_HANDLE,'Multi measurement');
+    $handle=curl_init('https://checkout.invalid/payment');
+    $assert(\Kueste\Consent\monitored_curl_multi_add_handle($multi,$handle)===CURLM_OK,'Multi payment control');
+    curl_multi_remove_handle($multi,$handle);
+    curl_multi_close($multi);
+}

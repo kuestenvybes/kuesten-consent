@@ -2,9 +2,11 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 1.10.0 für Webhosting
+## Version 1.11.0 für Webhosting
 
-**[Automatische Schutzwahl](SETUP.md#automatische-schutzwahl)** – Die Analyse ordnet Plugins anhand des Katalogs und von Quellcodehinweisen zu. Nach einmaliger Aktivierung im Healthcheck wählt sie für geprüfte Dateistände den Startschutz und für geeignete gemischte Komponenten die Einzelprüfung. Manuelle Regeln haben Vorrang. [Prüfbericht und offene Arbeiten](https://github.com/kuestenvybes/kuesten-consent/blob/v1.10.0/PRUEFBERICHT-1.10.0.md)
+**WooCommerce und Cache.** Der Startschutz nimmt bekannte Shop- und Zahlungsplugins aus. Der HTML-Filter prüft externe Ressourcen weiterhin. Nach dem Update den Seiten- und CDN-Cache leeren. Küsten Consent schränkt gemeinsames HTML-Caching und Autoptimize ein. Das kann die Serverlast erhöhen.
+
+**[Automatische Schutzwahl](SETUP.md#automatische-schutzwahl)** – Die Analyse ordnet Plugins anhand des Katalogs und von Quellcodehinweisen zu. Nach einmaliger Aktivierung im Healthcheck wählt sie für geprüfte Dateistände den Startschutz und für geeignete gemischte Komponenten die Einzelprüfung. Manuelle Regeln haben Vorrang. [Prüfbericht und offene Arbeiten](https://github.com/kuestenvybes/kuesten-consent/blob/v1.11.0/PRUEFBERICHT-1.11.0.md)
 
 **[Direkte cURL-Aufrufe sperren](SETUP.md#direkte-curl-aufrufe-sperren)** – Im Healthcheck können Administratoren eigenständige Tracking-Plugins an eine Einwilligung binden. Für gemischte Plugins gibt es eine getrennte Einzelprüfung geeigneter Namespace-Aufrufe. Beide Optionen müssen bewusst aktiviert werden. Keine zusätzliche PHP-Erweiterung erforderlich.
 
@@ -34,7 +36,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.10.0/kuesten-consent-1.10.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.11.0/kuesten-consent-1.11.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 

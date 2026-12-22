@@ -17,23 +17,29 @@ function match_url(string $url, array &$unknown, bool $connection_hint = false):
     $host = strtolower(rtrim($parts['host'] ?? $local, '.'));
     $path = $parts['path'] ?? '/';
     $matched = [];
-    foreach (services() as $id => $service) {
-        foreach ($service['hosts'] as $rule) {
-            [$domain, $prefix] = array_pad(explode('/', $rule, 2), 2, null);
-            if ($service['essential']) {
-                if ($host === $domain && $path === '/' . $prefix) {
-                    return [$id => true];
-                }
-                continue;
+    // Index the same request-scoped services once instead of traversing the
+    // complete catalogue for each image, script, source candidate or link.
+    static $index;
+    if ($index === null) {
+        $index = [];
+        foreach (services() as $id=>$service) {
+            foreach ($service['hosts'] as $rule) {
+                [$domain,$prefix] = array_pad(explode('/', $rule, 2), 2, null);
+                $index[$domain][] = [$id,$prefix,$service['essential']];
             }
-            if (!host_matches($host, $domain)) {
+        }
+    }
+    for ($suffix = $host; $suffix !== ''; $suffix = substr($suffix, $dot + 1)) {
+        foreach ($index[$suffix] ?? [] as [$id,$prefix,$essential]) {
+            if ($essential) {
+                if ($host === $suffix && $path === '/' . $prefix) return [$id=>true];
                 continue;
             }
             if ($prefix === null || $connection_hint || $path === '/' . $prefix ||
-                str_starts_with($path, '/' . rtrim($prefix, '/') . '/')) {
-                $matched[$id] = true;
-            }
+                str_starts_with($path, '/' . rtrim($prefix, '/') . '/')) $matched[$id] = true;
         }
+        $dot = strpos($suffix, '.');
+        if ($dot === false) break;
     }
 
     $measurement = measurement_service($host, $path, $parts['query'] ?? '');

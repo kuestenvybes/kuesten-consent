@@ -46,13 +46,14 @@ function gate_install(): bool {
 }
 
 function gate_map(): array {
-    return is_multisite() ? [] : (array) get_option('kvc_plugin_gate', []);
+    if (is_multisite()) return [];
+    return array_filter((array) get_option('kvc_plugin_gate', []), static fn($file) => !shop_component($file), ARRAY_FILTER_USE_KEY);
 }
 
 function gate_plugins(array $active, array $map): array {
     $stopped = [];
     foreach ($active as $key => $plugin) {
-        if (!isset($map[$plugin]) || $plugin === 'kuesten-consent/kuesten-consent.php') continue;
+        if (shop_component($plugin) || !isset($map[$plugin]) || $plugin === 'kuesten-consent/kuesten-consent.php') continue;
         $id = $map[$plugin];
         // Never start the plugin on the request submitting a withdrawal, even with an old receipt.
         $saving = wp_doing_ajax() && ($_POST['action'] ?? '') === 'kvc_record';
@@ -87,6 +88,7 @@ add_action('admin_post_kvc_gate', static function (): void {
     foreach ($candidates as $key => $file) {
         $id = $items[$key];
         if ($id === '@auto') continue;
+        if (shop_component($file) && $id !== '') wp_die('Basis- und Zahlungsplugins dürfen nicht vollständig gesperrt werden.');
         if ($id === '') {
             $map[$file] = '';
             continue;
@@ -162,7 +164,7 @@ function render_gate(): void {
                 <?php if (isset($map[$file]) && !isset($profiles[$map[$file]])) : ?>
                     <option selected value="!">Dienst fehlt – gesperrt, bitte neu zuordnen</option>
                 <?php endif; ?>
-                <?php foreach ($profiles as $id=>$row) : ?>
+                <?php foreach (shop_component($file) ? [] : $profiles as $id=>$row) : ?>
                     <option value="<?php echo esc_attr($id); ?>" <?php selected($choice, $id); ?>><?php echo esc_html($row['name']); ?></option>
                 <?php endforeach; ?>
             </select></label></p>

@@ -12,7 +12,7 @@ function probe_candidates(): array {
                     !preg_match('/^[A-Za-z_][A-Za-z_0-9]*(?:\\\\[A-Za-z_][A-Za-z_0-9]*)*$/D', $namespace)) {
                     continue;
                 }
-                foreach (['curl_exec', 'curl_multi_info_read'] as $function) {
+                foreach (['curl_exec', 'curl_multi_info_read', 'curl_multi_add_handle'] as $function) {
                     if (empty($functions[$function])) {
                         continue;
                     }
@@ -47,11 +47,23 @@ function probe_capture(\CurlHandle $handle, string $channel = 'probe'): void {
 // Only a validated PHP namespace identifier is variable. Function bodies are constant.
 function install_probe(string $space, string $function): bool {
     if (strlen($space) > 180 || !preg_match('/^[A-Za-z_][A-Za-z_0-9]*(?:\\\\[A-Za-z_][A-Za-z_0-9]*)*$/D', $space)
-        || !in_array($function, ['curl_exec', 'curl_multi_info_read'], true)
+        || !in_array($function, ['curl_exec', 'curl_multi_info_read', 'curl_multi_add_handle'], true)
         || !function_exists($function) || function_exists($space . '\\' . $function)) {
         return false;
     }
-    $body = $function === 'curl_exec' ? <<<'SINGLE'
+    if ($function === 'curl_multi_add_handle') {
+        $body = <<<'ADD'
+function curl_multi_add_handle(\CurlMultiHandle $multi_handle, \CurlHandle $handle): int {
+    if (\Kueste\Consent\background_mode() === 'guard') {
+        return \Kueste\Consent\monitored_curl_multi_add_handle($multi_handle, $handle);
+    }
+    $ids = \Kueste\Consent\automatic_names()[strtolower(__NAMESPACE__)] ?? [];
+    if ($ids && \Kueste\Consent\refused_handle($handle, $ids)) return CURLM_BAD_EASY_HANDLE;
+    return \curl_multi_add_handle($multi_handle, $handle);
+}
+ADD;
+    } else {
+        $body = $function === 'curl_exec' ? <<<'SINGLE'
 function curl_exec(\CurlHandle $handle): string|bool {
     try {
         if (\Kueste\Consent\background_mode() === 'guard') {
@@ -74,6 +86,7 @@ function curl_multi_info_read(\CurlMultiHandle $multi_handle, ?int &$queued_mess
     return $result;
 }
 MULTI;
+    }
     try {
         eval('namespace ' . $space . '; ' . $body);
         return true;
@@ -121,17 +134,18 @@ add_action('init', static function (): void {
         }
         if ($auto) {
             $installed = 0;
+            $candidates = array_filter($candidates, static fn($c) => $c[1] !== 'curl_multi_add_handle' || $mode === 'guard' || isset($names[strtolower($c[0])]));
             if (!$general) {
-                $candidates = array_filter($candidates, static fn($c) => $c[1] === 'curl_exec' && isset($names[strtolower($c[0])]));
+                $candidates = array_filter($candidates, static fn($c) => $c[1] !== 'curl_multi_info_read' && isset($names[strtolower($c[0])]));
             }
             if ($mode === 'guard') {
-                $candidates = array_filter($candidates, static fn($c) => $c[1] === 'curl_exec'
+                $candidates = array_filter($candidates, static fn($c) => $c[1] !== 'curl_multi_info_read'
                     && strcasecmp($c[0], __NAMESPACE__) !== 0);
             }
             foreach (array_slice($candidates, 0, 40) as $candidate) {
                 if (install_probe(...$candidate)) {
                     ++$installed;
-                    if ($candidate[1] === 'curl_exec') $GLOBALS['kvc_installed_names'][strtolower($candidate[0])] = true;
+                    if ($candidate[1] !== 'curl_multi_info_read') $GLOBALS['kvc_installed_names'][strtolower($candidate[0])] = true;
                 }
             }
             add_filter('kvc_installed_probes', static fn() => $installed);

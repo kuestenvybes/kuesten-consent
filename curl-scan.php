@@ -31,13 +31,13 @@ function find_curl_calls(string $code, string $relative, array &$result): void {
         } elseif ($token->text === '}' && --$depth === $bracket) {
             $namespace = '';
         }
-        if ($namespace && $token->id === T_STRING && in_array($name, ['curl_exec', 'curl_multi_info_read'], true)
+        if ($namespace && $token->id === T_STRING && in_array($name, ['curl_exec', 'curl_multi_info_read', 'curl_multi_add_handle'], true)
             && $next === '(' && !in_array($tokens[$i - 1]->id ?? 0, [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON], true)) {
             if (($tokens[$i - 1]->id ?? 0) === T_FUNCTION) {
                 $result['declared'][$namespace][$name] = true;
             } elseif (count($result['probes'] ?? []) < 60) {
                 $result['probes'][$namespace][$name] = true;
-                if ($name === 'curl_exec') $result['file_names'][$namespace] = true;
+                if ($name === 'curl_exec' || $name === 'curl_multi_add_handle') $result['file_names'][$namespace] = true;
             }
         }
         if ($token->text === '{' || $token->text === '}') {

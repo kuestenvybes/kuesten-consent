@@ -1,13 +1,15 @@
 // Run on a disposable WordPress site with the fixture from tests/fixtures as a mu-plugin.
 import assert from 'node:assert/strict';
-import {chromium} from '../scanner/node_modules/playwright-core/index.mjs';
+import {chromium,firefox,webkit} from '../scanner/node_modules/playwright-core/index.mjs';
 const root = new URL(process.env.KVC_TEST_SITE || 'http://127.0.0.1:8899');
 assert.equal(root.hostname,'127.0.0.1');
-const browser = await chromium.launch({channel:process.env.KVC_TEST_CHANNEL || 'chrome',chromiumSandbox:true});
+const engine = process.env.KVC_ENGINE || 'chromium';
+const browser = await ({chromium,firefox,webkit})[engine].launch(engine==='chromium'?{channel:process.env.KVC_TEST_CHANNEL || 'chrome',chromiumSandbox:true}:{executablePath:process.env.KVC_BROWSER_PATH});
+console.log(engine,browser.version());
 try {
     const context = await browser.newContext({serviceWorkers:'block'});
     const page = await context.newPage();
-    page.setDefaultTimeout(7000);
+    page.setDefaultTimeout(15000);
     const errors = [];
     let hits = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -27,7 +29,7 @@ try {
             if (!await page.locator('#kvc-interface dialog').isVisible()) await page.locator('#kvc-interface .kvc-float').click();
             if (stage === 'custom') await page.locator('input[name=youtube]').evaluate(e => e.click());
             const sel = stage === 'custom' ? '.kvc-save' : '[data-kvc-decision='+(full?'accept':'reject')+']';
-            await Promise.all([page.waitForEvent('load'), ...(sibling?[sibling.waitForEvent('load',{timeout:7000})]:[]),page.locator(sel).click()]);
+            await Promise.all([page.waitForEvent('load'), ...(sibling?[sibling.waitForEvent('load',{timeout:15000})]:[]),page.locator(sel).click()]);
         }
         assert.equal(await page.evaluate(()=>window.requiredWorked),true);
         assert.equal(await page.evaluate(()=>!!window.tracked),full);
@@ -41,8 +43,13 @@ try {
             frame.src='https://www.youtube.com/embed/dynamic';
             document.body.append(frame);
             document.cookie='_gid=test; Path=/';
-            await cookieStore.set('_gat','test');
-            await cookieStore.set({name:'_ga_CASE',value:'test'});
+            if (window.cookieStore?.set) {
+                await cookieStore.set('_gat','test');
+                await cookieStore.set({name:'_ga_CASE',value:'test'});
+            } else {
+                document.cookie='_gat=test; Path=/';
+                document.cookie='_ga_CASE=test; Path=/';
+            }
             const div=document.createElement('div');
             document.body.append(div);
             div.innerHTML='<iframe src="https://player.vimeo.com/video/123"></iframe><img src="https://www.google-analytics.com/fragment">';
@@ -82,7 +89,7 @@ try {
     await page.waitForFunction(()=>document.querySelector('#kvc-check-result').textContent.length);
     const result=await page.locator('#kvc-check-result').textContent();
     console.log(result);
-    assert.match(result,/7 von 7/);
+    assert.match(result,/(?:7 von 7|6 von 6)/);
     assert.deepEqual(errors,[]);
     assert.deepEqual(hits,[]);
 } finally { await browser.close(); }

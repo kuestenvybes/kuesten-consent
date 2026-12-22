@@ -87,6 +87,18 @@ function monitored_curl_exec(\CurlHandle $handle): string|bool {
     }
 }
 
+// Explicit adapter for globally qualified calls. Check before the handle is queued.
+function monitored_curl_multi_add_handle(\CurlMultiHandle $multi, \CurlHandle $handle): int {
+    $url = curl_getinfo($handle, CURLINFO_EFFECTIVE_URL);
+    if (!is_string($url) || !$url) return CURLM_BAD_EASY_HANDLE;
+    if ($id = denied_server_service($url)) {
+        record_blocks(['curl|' . $id]);
+        return CURLM_BAD_EASY_HANDLE;
+    }
+    if (!curl_setopt($handle, CURLOPT_FOLLOWLOCATION, false)) return CURLM_BAD_EASY_HANDLE;
+    return \curl_multi_add_handle($multi, $handle);
+}
+
 function monitored_curl_multi_info_read(\CurlMultiHandle $multi, ?int &$queued = null): array|false {
     $result = curl_multi_info_read($multi, $queued);
     if (isset($result['handle']) && $result['handle'] instanceof \CurlHandle) {

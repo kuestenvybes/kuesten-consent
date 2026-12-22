@@ -15,3 +15,16 @@ $plan = get_option('kvc_guard_plan');
 if (Kueste\Consent\gate_map()!==[$file=>'google-analytics'] || !Kueste\Consent\gate_owned() ||
     Kueste\Consent\automatic_names()!==['kvcmixeddemo'=>['matomo']]) throw new RuntimeException('Automatic assignment failed');
 echo wp_json_encode($plan)."\n";
+$saved = get_option('kvc_sources');
+try {
+    $changed = $saved;
+    $changed['Plugin · '.$file]['php_digest'] = 'updated';
+    update_option('kvc_sources',$changed,false);
+    Kueste\Consent\sync_guard_plan();
+    if (Kueste\Consent\gate_map()!==[$file=>'google-analytics'] ||
+        get_option('kvc_guard_plan')['rows'][$file]['mode']!=='review') throw new RuntimeException('Gate lost during update');
+    echo "Changed PHP retained gate and raised review\n";
+} finally {
+    update_option('kvc_sources',$saved,false);
+    Kueste\Consent\sync_guard_plan();
+}
