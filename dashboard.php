@@ -55,6 +55,7 @@ function checks(): array {
             !empty($guard['error']) ? 'Aktualisierung fehlgeschlagen. Dateirechte prüfen.' :
             (!$guard ? 'Analyse ausstehend.' : sprintf('%s · %d Plugins prüfen · %d Einzelprüfungen nicht registriert',
                 guard_preferences()['enabled'] ? 'Automatik aktiviert' : 'Nur Bewertung', count($open), count($incomplete)))],
+        ['Startregeln für Skripte und Cronjobs', ...launch_check()],
         ['Plugin-Startschutz', !gate_map() || (gate_owned() && !empty($GLOBALS['kvc_gate_applied'])),
             !gate_map() ? 'Keine optionalen Plugins zugeordnet.' : (gate_owned() && !empty($GLOBALS['kvc_gate_applied'])
                 ? 'Startfilter geladen. Zuordnungen unter cURL im Webhosting prüfen.'

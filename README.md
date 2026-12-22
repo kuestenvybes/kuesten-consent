@@ -2,9 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 1.17.0 für Webhosting
+## Version 1.18.0 für Webhosting
 
-**Eigenständige Skripte.** PHP kann den mitgelieferten Schutz über `auto_prepend_file` vor dem Start eines Skripts ausführen. Für einen eigenen Webordner oder CLI-Job ist eine einmalige Startregel erforderlich. Die Angaben für diese Installation stehen im Healthcheck. Ohne WordPress-Beleg bleiben erkannte Messziele gesperrt.
+**Eigenständige Skripte.** PHP kann den mitgelieferten Schutz über `auto_prepend_file` vor dem Start eines Skripts ausführen. Die aktive Schutzautomatik verwaltet die Regeln für kvc-scripts und kvc-cron direkt im WordPress-Stamm. HTTP-Cronjobs nutzen die Regel des Zielordners. Separate CLI-Befehle stehen pro erkanntem Skript im Healthcheck bereit. Ohne WordPress-Beleg bleiben erkannte Messziele gesperrt.
 
 **Freistehende cURL-Aufrufe.** Die Schutzautomatik prüft direkte Versandaufrufe in später geladenen regulären Plugin-Hauptdateien und über feste Ladewege erreichbaren Hilfsdateien. Im Healthcheck erscheinen die in der aktuellen Anfrage erfassten Dateien. Freie PHP-Prozesse bleiben außerhalb des WordPress-Schutzes.
 
@@ -12,7 +12,7 @@ WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligunge
 
 **Dynamische cURL-Ziele.** Für geprüfte Dateistände von WPForms Lite (Unirest und Stripe), MailPoet (Mixpanel) und WP-Optimize (Closure Compiler) kontrolliert die Automatik auch global angesprochene Transporte. Nach einem Update die Schutzwahl einmal speichern und den Ladestatus im Healthcheck prüfen.
 
-**Klickmessung und direkte cURL-Aufrufe.** Independent Analytics verwendet im gefilterten Frontend einen Einwilligungscheck über WordPress. Die cURL-Automatik prüft dynamisch übergebene Messziele und kann einzelne globale Messfunktionen an WordPress-Aktionen auslassen. [Einrichtung und Grenzen](SETUP.md#klickmessung-und-direkte-aufrufe) · [Prüfbericht](PRUEFBERICHT-1.17.0.md)
+**Klickmessung und direkte cURL-Aufrufe.** Independent Analytics verwendet im gefilterten Frontend einen Einwilligungscheck über WordPress. Die cURL-Automatik prüft dynamisch übergebene Messziele und kann einzelne globale Messfunktionen an WordPress-Aktionen auslassen. [Einrichtung und Grenzen](SETUP.md#klickmessung-und-direkte-aufrufe) · [Prüfbericht](PRUEFBERICHT-1.18.0.md)
 
 **Lokale Analyse und Shop.** Independent Analytics, WPForms Analytics, Warenkorbwiederherstellung, MailPoet-Website-Tracking und Instagram-Feed werden getrennt gesteuert. Formulare, Kundenkonto und Warenkorb behalten ihre eigenen Funktionen. [Schutz und Grenzen](SETUP.md#lokale-messungen) · [Prüfbericht](PRUEFBERICHT-1.12.0.md)
 
@@ -50,7 +50,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei fehlender gültiger Auswahl und vorhandenen optionalen Diensten erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Bei geändertem Informationsstand wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.17.0/kuesten-consent-1.17.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.18.0/kuesten-consent-1.18.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 

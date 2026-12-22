@@ -107,12 +107,7 @@ function render_direct_guard(): void {
 
 function render_standalone(): void {
     $file=__DIR__.'/standalone.php';
-    $ini=WP_CONTENT_DIR.'/kvc-scripts/.user.ini';
-    $configured=is_file($ini) && !is_link($ini) && is_readable($ini) &&
-        trim((string)file_get_contents($ini,false,null,0,4096))==='auto_prepend_file="'.$file.'"';
-    echo '<h4>Eigenständige PHP-Skripte</h4>';
-    echo '<p>'.esc_html($configured ? 'Startregel im Beispielordner vorhanden. Wirksamkeit im Zielprozess prüfen.' :
-        'Keine passende Startregel im Beispielordner wp-content/kvc-scripts erkannt. Andere Verzeichnisse und CLI-Aufrufe sind hier nicht einsehbar.').'</p>';
+    render_launch_rules();
     echo '<details><summary>Startregel für einen eigenen Skriptordner oder Cronjob</summary>';
     echo '<p>Für eigene vertrauenswürdige PHP-Dateien bis 1 MiB. Die Regel nur im eigenen Skriptordner in .user.ini setzen. Vorhandene Startregeln beibehalten und Konflikte zuerst klären. Niemals für die gesamte Website oder den Upload-Ordner setzen.</p>';
     echo '<code>'.esc_html('auto_prepend_file="'.$file.'"').'</code>';

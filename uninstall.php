@@ -2,6 +2,9 @@
 defined('WP_UNINSTALL_PLUGIN') || exit;
 require_once __DIR__ . '/gate.php';
 \Kueste\Consent\gate_remove();
+require_once __DIR__.'/start-rules.php';
+\Kueste\Consent\launch_remove();
+foreach (['kvc_launch_extra','kvc_launch_known','kvc_launch_off'] as $name) delete_option($name);
 
 $cleanup = static function (): void {
     wp_clear_scheduled_hook('kvc_cloud_tick');
