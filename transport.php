@@ -205,6 +205,9 @@ function scan_curl_component(string $source, bool $retry = false): array {
             if ($result['calls'] > $before && stripos($code,'curl_init') !== false && count($result['sender_files'] ?? []) < 120) {
                 $result['sender_files'][$relative] = $digests[$relative];
             }
+            if (count($result['global_classes'] ?? [])<120 && ($plan=global_transport_plan($code))) {
+                $result['global_classes'][$plan[0]]=[$relative,$digests[$relative]];
+            }
             if ($signals) $result['guard_names'] = ($result['guard_names'] ?? []) + $result['file_names'];
             unset($result['file_names']);
         }

@@ -67,6 +67,16 @@ function guard_measurement(string $url): ?string {
     $host = strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
     if (!in_array(strtolower((string)wp_parse_url($url,PHP_URL_SCHEME)),['http','https'],true)) return null;
     $path = (string) wp_parse_url($url, PHP_URL_PATH);
+    // An explicit optional host/path rule can describe a self-hosted collector.
+    if (!empty(settings()['custom'])) {
+        $unknown=[];
+        foreach (match_url($url,$unknown) as $candidate=>$_) {
+            $rule=settings()['custom'][$candidate] ?? null;
+            if ($rule && !empty($rule['hosts']) && empty($rule['essential']) &&
+                in_array($rule['category'],['Statistik','Marketing'],true)) return $candidate;
+        }
+    }
+    if (host_matches($host,'google-analytics.com') && in_array(rtrim($path,'/'),['/r/collect','/ccm/collect'],true)) return 'google-analytics';
     if (in_array($host,['api.mixpanel.com','api-eu.mixpanel.com','api-js.mixpanel.com'],true) &&
         in_array(rtrim($path,'/'),['/track','/engage','/import','/groups'],true)) return 'kvc-mixpanel';
     if ($host === 'www.facebook.com' && rtrim($path, '/') === '/tr') return 'meta-pixel';

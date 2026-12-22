@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run only against your own single-site test shop with IA and the four pinned
+# Run only against your own single-site test shop with IA and Mollie, the completed scan and four pinned
 # classes. Creates three consent records. No measurement data goes to a vendor.
 set -eu
 : "${KVC_WP_ROOT:?absolute path to the WordPress test site}"
@@ -41,6 +41,15 @@ foreach(transport_profiles() as $c=>$p){
  echo $p[0]." guarded\n";
 }
 $clients=[
+ 'mollie'=>static function ($path) use($base) {
+  $client=new \Mollie\Api\HttpAdapter\CurlMollieHttpAdapter();
+  if (empty(TransportReader::$loaded[get_class($client)])) throw new \RuntimeException('Missing automatic guard');
+  try {return $client->send('GET',$base.$path,[],null);}
+  catch (\Mollie\Api\Exceptions\ApiException $e) {
+    if (!str_ends_with(trim($e->getMessage()),'Curl error:') || !transport_denied($base.$path)) throw $e;
+    throw new \RuntimeException('KVC: consent required');
+  }
+ },
  'unirest'=>static function ($path) use($base){
   $client=new \WPForms\Vendor\Unirest\HttpClient();
   $req=new \WPForms\Vendor\Unirest\Request\Request($base.$path);
@@ -74,6 +83,15 @@ foreach ($clients as $name=>$run) {
   if($hits!==($expected?1:0))$ok=false;
  }
 }
+// Measure the boundary independently. A native call outside a scanned
+// class has no PHP-level hook here. Never use an external address.
+if ($phase==='reject') {
+    $count=count(file(__DIR__.'/requests'));
+    $raw=\curl_init($base.'raw/matomo.php');
+    \curl_setopt($raw,CURLOPT_RETURNTRANSFER,true);
+    \curl_exec($raw);
+    echo 'unmanaged global hits '.(count(file(__DIR__.'/requests'))-$count)."\n";
+}
 if(!$ok)exit(4);
 PHP
 cat > choices.py <<'PY'
@@ -103,9 +121,9 @@ cat > sink/index.php <<'PHP'
 <?php
 if(PHP_SAPI!=='cli-server'||$_SERVER['REMOTE_ADDR']!=='127.0.0.1')exit;
 $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-if(!preg_match('~^/(unirest|stripe|mixpanel|compiler)/(control|matomo\.php|wp-json/iawp/search)$~D',$path)){http_response_code(404);exit;}
+if(!preg_match('~^/(raw|mollie|unirest|stripe|mixpanel|compiler)/(control|matomo\.php|wp-json/iawp/search)$~D',$path)){http_response_code(404);exit;}
 file_put_contents(dirname(__DIR__).'/requests',$path."\n",FILE_APPEND|LOCK_EX);
-header('Content-Type: application/json');echo '1';
+header('Content-Type: application/json');echo str_starts_with($path,'/mollie/')?'{}':'1';
 PHP
 : > requests
 php -S 127.0.0.1:38182 -t sink sink/index.php >listen.log 2>&1 & pid=$!

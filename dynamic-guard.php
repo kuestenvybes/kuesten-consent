@@ -60,11 +60,14 @@ final class TransportReader extends \php_user_filter {
     private static string $pending='';
     private string $className='';
     private string $body='';
+    private static string $digest='';
+    private string $expected='';
     public static array $loaded=[];
 
     public function onCreate(): bool {
         if (self::$pending==='') return false;
         $this->className=self::$pending;
+        $this->expected=self::$digest;
         self::$pending='';
         return true;
     }
@@ -75,7 +78,9 @@ final class TransportReader extends \php_user_filter {
             $this->body.=$bucket->data;
         }
         if (!$closing) return PSFS_FEED_ME;
-        $body=checked_transport_body($this->className,$this->body);
+        $body=$this->expected===''
+            ? checked_transport_body($this->className,$this->body)
+            : global_transport_body($this->className,$this->body,$this->expected);
         if ($body!==null) self::$loaded[$this->className]=true;
         stream_bucket_append($out,stream_bucket_new($this->stream,$body ?? $this->body));
         return PSFS_PASS_ON;
@@ -86,11 +91,23 @@ final class TransportReader extends \php_user_filter {
         if (!$profile || class_exists($class,false) || !transport_enabled($profile[1])) return;
         $path=transport_file($profile);
         if (!$path || !transport_filter_ready()) return;
+        self::read($class,$path,'');
+    }
+
+    public static function scanned(array $rows,string $file): void {
+        $match=global_match($rows,$file);
+        if (!$match || !transport_filter_ready() || class_exists($match[0],false)) return;
+        self::read(...$match);
+    }
+
+    private static function read(string $class,string $path,string $digest): void {
+        self::$digest=$digest;
         self::$pending=$class;
         try {
             require_once 'php://filter/read=kvc.transport.114/resource='.$path;
         } finally {
             self::$pending='';
+            self::$digest='';
         }
     }
 }
@@ -127,21 +144,35 @@ function register_transports(): void {
         TransportReader::load($class);
     if (did_action('plugins_loaded')) register_transport_loader();
     else add_action('plugins_loaded',__NAMESPACE__.'\\register_transport_loader',PHP_INT_MIN);
+    // Some plugins prepend their own Composer loader during initialization.
+    foreach (['plugins_loaded','init','wp_loaded'] as $hook)
+        add_action($hook,__NAMESPACE__.'\\register_transport_loader',PHP_INT_MAX,0);
 }
 
 function register_transport_loader(): void {
-    spl_autoload_register(static function ($class) {
-        if ($class==='ConsumerStrategies_CurlConsumer' || !isset(transport_profiles()[$class])) return;
+    static $guard;
+    if ($guard) {
+        if ((spl_autoload_functions()[0] ?? null)===$guard) return;
+        spl_autoload_unregister($guard);
+        spl_autoload_register($guard,true,true);
+        return;
+    }
+    $candidates=global_candidates();
+    $guard=static function ($class) use ($candidates) {
+        $rows=$candidates[strtolower($class)] ?? [];
+        if ($class==='ConsumerStrategies_CurlConsumer' || (!$rows && !isset(transport_profiles()[$class]))) return;
         // Do not substitute another plugin's copy of a shared dependency.
         foreach (spl_autoload_functions() as $loader) {
             if (!is_array($loader) || !is_object($loader[0]) || $loader[1]!=='loadClass' ||
                 !str_ends_with(get_class($loader[0]),'Composer\Autoload\ClassLoader')) continue;
             $file=$loader[0]->findFile($class);
             if (!$file) continue;
-            if (realpath($file)===transport_file(transport_profiles()[$class])) TransportReader::load($class);
+            if ($rows) TransportReader::scanned($rows,$file);
+            elseif (realpath($file)===transport_file(transport_profiles()[$class])) TransportReader::load($class);
             return;
         }
-    },true,true);
+    };
+    spl_autoload_register($guard,true,true);
 }
 
 function render_transports(): void {
