@@ -73,6 +73,13 @@ add_action('requests-curl.after_request', static function ($headers, $info = nul
 
 // Drop-in integration for plugins using PHP cURL directly on shared hosting.
 function monitored_curl_exec(\CurlHandle $handle): string|bool {
+    $url = curl_getinfo($handle, CURLINFO_EFFECTIVE_URL);
+    if (!is_string($url) || !$url) return false;
+    if ($id = denied_server_service($url)) {
+        record_blocks(['curl|' . $id]);
+        return false;
+    }
+    if (!curl_setopt($handle, CURLOPT_FOLLOWLOCATION, false)) return false;
     try {
         return curl_exec($handle);
     } finally {

@@ -32,6 +32,22 @@
         (match || heading).focus();
     }
 
+    let channel;
+    try {
+        channel = new BroadcastChannel('kvc:' + controls.dataset.cookie);
+    } catch { /* Storage restrictions can disable cross-tab notifications. */ }
+    const restrict = choices => window.dispatchEvent(new CustomEvent('kvc:restrict', {detail:choices}));
+    channel?.addEventListener('message', event => {
+        if (event.data !== 'changed') return;
+        restrict({});
+        location.reload();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            restrict({});
+            location.reload();
+        }
+    });
     let saving = false;
     async function save(action) {
         if (saving) return;
@@ -42,6 +58,9 @@
         for (const input of form.querySelectorAll('input[type="checkbox"]')) {
             choices[input.name] = !input.disabled && (action === 'accept' || (action === 'custom' && input.checked));
         }
+        const revoked = Array.from(form.querySelectorAll('input[type="checkbox"]:enabled'))
+            .some(input => input.defaultChecked && !choices[input.name]);
+        if (revoked) restrict(choices);
         const { cookie, version, path, age, endpoint, nonce, previous } = controls.dataset;
         const secure = location.protocol === 'https:' ? '; Secure' : '';
         const expires = cookie + '=; Path=' + path + '; Max-Age=0; SameSite=Lax' + secure;
@@ -66,10 +85,12 @@
             error.hidden = false;
             if (previous && action !== 'accept') {
                 document.cookie = expires;
+                channel?.postMessage('changed');
                 location.reload();
             }
             return;
         }
+        if (revoked) channel?.postMessage('changed');
         for (const [name, owner] of Object.entries(JSON.parse(controls.dataset.cleanup))) {
             if (choices[owner]) continue;
             for (const scope of new Set(['/', path])) {

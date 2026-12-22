@@ -4,10 +4,38 @@
     const reported = new Set();
     let pending = [], lifetimes = [];
     let timer;
+    const blocks = new Set();
+    function logBlock(channel, id = 'unknown') {
+        if (config.selfTest || blocks.size >= 40) return;
+        blocks.add(channel + '|' + id);
+        timer ??= setTimeout(flush, 350);
+    }
+
+    function cookieBlocked(name) {
+        if (!name || config.protected?.includes(name) ||
+            /^(?:wp_woocommerce_session_|wp-settings-(?:time-)?[0-9]+$|woocommerce_(?:cart_hash|items_in_cart)$|wp_lang$|kvc_choice_)/.test(name)) return false;
+        for (const [id, rule] of rules) {
+            if (rule.essential || rule.allowed) continue;
+            if (rule.cookies?.some(p => p === name || (p.endsWith('*') && name.startsWith(p.slice(0,-1))))) {
+                logBlock('cookie', id);
+                return true;
+            }
+        }
+        return false;
+    }
+    function deleting(parts) {
+        let age, expires;
+        for (const part of parts) {
+            const [key, val] = part.trim().split('=');
+            if (/^max-age$/i.test(key) && /^-?\d+$/.test(val)) age = Number(val);
+            if (/^expires$/i.test(key)) expires = Date.parse(val);
+        }
+        return age !== undefined ? age <= 0 : expires <= Date.now();
+    }
 
     function report(host, id, kind = 'resource', rule = '') {
         const key = kind + ':' + host + ':' + id;
-        if (reported.has(key) || reported.size >= 40) return;
+        if (config.selfTest || reported.has(key) || reported.size >= 40) return;
         reported.add(key);
         pending.push({host, id, kind, rule});
         timer ??= setTimeout(flush, 350);
@@ -16,6 +44,8 @@
     async function flush() {
         timer = null;
         const batch = pending;
+        const events = JSON.stringify([...blocks]);
+        blocks.clear();
         pending = [];
         const metadata = lifetimes.splice(0, 40);
         try {
@@ -23,7 +53,7 @@
                 method: 'POST', mode: 'same-origin', keepalive: true,
                 headers: {'X-KVC': '1'},
                 body: new URLSearchParams({
-                    action: 'kvc_runtime', _ajax_nonce: config.nonce, report: JSON.stringify(batch), lifetimes: JSON.stringify(metadata)
+                    action: 'kvc_runtime', blocks: events, _ajax_nonce: config.nonce, report: JSON.stringify(batch), lifetimes: JSON.stringify(metadata)
                 })
             });
             const result = await response.json();
@@ -47,16 +77,17 @@
         } catch {
             return false;
         }
-        if (!['http:', 'https:'].includes(url.protocol)) return false;
+        if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return false;
         const host = url.hostname.replace(/\.$/, '');
         const path = url.pathname;
-        const external = host !== location.hostname;
+        const external = host !== location.hostname || url.port !== location.port ||
+            (location.protocol === 'https:' && ['http:', 'ws:'].includes(url.protocol));
         const matched = [];
         const evidence = new Map();
         for (const [id, service] of rules) {
             for (const rule of service.hosts) {
                 if (service.essential) {
-                    if (host + path === rule) return false;
+                    if (host + path === rule && url.protocol === 'https:' && !url.port) return false;
                     continue;
                 }
                 const [domain, ...segments] = rule.split('/');
@@ -89,7 +120,10 @@
             for (const id of matched) report(host, id, id === measurement ? 'measurement' : 'resource', evidence.get(id));
             if (frame) report(host, matched[0] || '', 'frame', evidence.get(matched[0]));
         }
-        return matched.some(id => !config.rules[id].allowed);
+        const refused = matched.find(id => !config.rules[id]?.allowed);
+        if (!refused && (!external || matched.length)) return false;
+        logBlock('request', refused);
+        return true;
     }
 
     const nativeFetch = window.fetch.bind(window);
@@ -277,10 +311,11 @@
                 ...descriptor,
                 set(raw) {
                     const started = Date.now();
-                    descriptor.set.call(this, raw);
-                    if (typeof raw !== 'string') return;
+                    raw = String(raw);
                     const parts = raw.split(';');
                     const name = parts.shift().split('=', 1)[0].trim();
+                    if (!deleting(parts) && cookieBlocked(name)) return;
+                    descriptor.set.call(this, raw);
                     let age, expires = -1;
                     for (const part of parts) {
                         const field = part.trim();
@@ -305,14 +340,17 @@
                 if (expires !== undefined) observe(name, expires === null ? -1 : Math.max(0, Math.ceil((expires - Date.now()) / 1000)), 'store');
             }
         });
-        if (config.measure?.length && typeof window.cookieStore?.set === 'function') {
+        if (typeof window.cookieStore?.set === 'function') {
             const nativeSet = window.cookieStore.set;
             window.cookieStore.set = function (...args) {
                 const started = Date.now();
-                const promise = nativeSet.apply(this, args);
                 const options = args[0];
                 const name = typeof options === 'string' ? options : options?.name;
-                if (typeof name === 'string' && config.measure.includes(normalizedName(name))) {
+                const remove = options?.maxAge != null ? options.maxAge <= 0 :
+                    options?.expires != null && Number(options.expires) <= started;
+                if (!remove && cookieBlocked(String(name))) return Promise.resolve();
+                const promise = nativeSet.apply(this, args);
+                if (typeof name === 'string' && config.measure?.includes(normalizedName(name))) {
                     const expires = options?.expires;
                     const age = options?.maxAge ?? (expires == null ? -1 : Math.ceil((Number(expires) - started) / 1000));
                     promise.then(() => readBack(name, age, started), () => {});
@@ -322,13 +360,64 @@
         }
     } catch { /* Restricted browser context. Network protection remains independent. */ }
 
+    const running = new Set();
+    const inFlight = new AbortController();
+    window.addEventListener('securitypolicyviolation', event => {
+        if (event.disposition !== 'enforce' || !/^https?:/.test(event.blockedURI)) return;
+        logBlock('policy');
+        denied(event.blockedURI);
+    });
+    for (const type of ['WebSocket','EventSource','Worker','SharedWorker']) {
+        if (typeof window[type] !== 'function') continue;
+        window[type] = new Proxy(window[type], {
+            construct(Target, args, newTarget) {
+                if (denied(args[0])) {
+                    logBlock('worker');
+                    throw new DOMException('Dienst gesperrt','SecurityError');
+                }
+                const instance = Reflect.construct(Target, args, newTarget);
+                if (running.size < 256) running.add(instance);
+                instance.addEventListener('close', () => running.delete(instance), {once:true});
+                return instance;
+            }
+        });
+    }
+    window.addEventListener('kvc:restrict', event => {
+        for (const [id, service] of rules) {
+            if (!service.essential && !event.detail?.[id]) service.allowed = false;
+        }
+        disconnectFrames();
+        inFlight.abort();
+        for (const item of running) {
+            try {
+                if (item.port) item.port.close();
+                else if (item.terminate) item.terminate();
+                else if (item.abort) item.abort();
+                else item.close();
+            } catch {}
+        }
+        running.clear();
+        for (const frame of document.querySelectorAll('iframe[src],embed[src],object[data]')) {
+            if (denied(frame.src || frame.data)) frame.remove();
+        }
+        for (const pair of document.cookie.split(';')) {
+            const name = pair.trim().split('=')[0];
+            if (cookieBlocked(name)) document.cookie = name + '=; Path=/; Max-Age=0';
+        }
+    });
     window.fetch = function (resource, options) {
         if (denied(resource)) return Promise.reject(new TypeError('Küsten Consent: Dienst gesperrt'));
-        return nativeFetch(resource, options);
+        if (resource === config.endpoint && options?.body instanceof URLSearchParams &&
+            options.body.get('action') === 'kvc_record') return nativeFetch(resource, options);
+        const signal = options?.signal || resource?.signal;
+        const combined = signal && AbortSignal.any ? AbortSignal.any([signal,inFlight.signal]) : signal || inFlight.signal;
+        return nativeFetch(resource, {...options, signal:combined});
     };
     const open = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
         if (denied(url)) throw new DOMException('Dienst gesperrt', 'SecurityError');
+        if (running.size < 256) running.add(this);
+        this.addEventListener('loadend', () => running.delete(this), {once:true});
         return open.call(this, method, url, ...rest);
     };
     if (navigator.sendBeacon) {
@@ -336,33 +425,52 @@
         navigator.sendBeacon = (url, data) => !denied(url) && beacon(url, data);
     }
 
-    const attributes = {SCRIPT: 'src', IFRAME: 'src', IMG: 'src', SOURCE: 'src', EMBED: 'src', OBJECT: 'data'};
-    for (const tag of Object.keys(attributes)) {
-        const prototype = Object.getPrototypeOf(document.createElement(tag));
-        const name = attributes[tag];
-        const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-        if (!descriptor?.configurable || !descriptor.set) continue;
-        Object.defineProperty(prototype, name, {
-            ...descriptor,
-            set(value) {
-                if (!denied(value, tag === 'IFRAME')) descriptor.set.call(this, value);
-            }
-        });
+    const attributes = {
+        SCRIPT:['src'], IFRAME:['src'], IMG:['src','srcset'], SOURCE:['src','srcset'],
+        VIDEO:['src','poster'], AUDIO:['src'], TRACK:['src'], EMBED:['src'], OBJECT:['data'],
+        LINK:['href','imageSrcset']
+    };
+    function forbidden(tag, name, value) {
+        if (name.toLowerCase().endsWith('srcset')) {
+            return String(value).split(',').some(entry => {
+                const url = entry.trim().split(/\s+/)[0];
+                return url && denied(url);
+            });
+        }
+        return denied(value, tag === 'IFRAME');
     }
-    // Script elements populated by HTML fragments or detached documents can bypass property setters.
+    for (const [tag, names] of Object.entries(attributes)) {
+        for (const name of names) {
+            const prototype = Object.getPrototypeOf(document.createElement(tag));
+            const descriptor = Object.getOwnPropertyDescriptor(prototype, name) ||
+                Object.getOwnPropertyDescriptor(Object.getPrototypeOf(prototype), name);
+            if (!descriptor?.configurable || !descriptor.set) continue;
+            Object.defineProperty(prototype, name, {
+                ...descriptor,
+                set(value) {
+                    if (!forbidden(tag, name, value)) descriptor.set.call(this, value);
+                }
+            });
+        }
+    }
+    const selector = Object.keys(attributes).join(',');
     function inspectNode(node) {
-        if (!(node instanceof Node)) return;
-        const scripts = ['SCRIPT', 'IFRAME'].includes(node.nodeName) ? [node] : node.querySelectorAll?.('script,iframe') || [];
-        for (const script of scripts) {
-            if (script.nodeName === 'IFRAME') {
-                if (script.src && denied(script.src, true)) script.removeAttribute('src');
-                continue;
-            }
-            if (script.src && denied(script.src)) {
-                script.type = 'application/x-kuesten-consent';
-                script.removeAttribute('src');
+        if (!(node instanceof Node)) return false;
+        let changed = false;
+        const elements = attributes[node.nodeName] ? [node] : [];
+        if (node.querySelectorAll) {
+            for (const element of node.querySelectorAll(selector)) elements.push(element);
+        }
+        for (const el of elements) {
+            for (const name of attributes[el.tagName] || []) {
+                const value = el.getAttribute(name);
+                if (!value || !forbidden(el.tagName, name, value)) continue;
+                if (el.tagName === 'SCRIPT') el.type = 'application/x-kuesten-consent';
+                el.removeAttribute(name);
+                changed = true;
             }
         }
+        return changed;
     }
     for (const method of ['appendChild', 'insertBefore', 'replaceChild']) {
         const original = Node.prototype[method];
@@ -371,11 +479,30 @@
             return original.call(this, node, ...args);
         };
     }
-
     const setAttribute = Element.prototype.setAttribute;
     Element.prototype.setAttribute = function (name, value) {
-        if (attributes[this.tagName] === String(name).toLowerCase() && denied(value, this.tagName === 'IFRAME')) return;
+        const key = attributes[this.tagName]?.find(n => n.toLowerCase() === String(name).toLowerCase());
+        if (key && forbidden(this.tagName, key, value)) return;
         return setAttribute.call(this, name, value);
+    };
+    // Template content is inert. Inspect it before the live parser can start a request.
+    const html = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    function screened(value) {
+        if (typeof value !== 'string' || !/<(?:script|iframe|img|source|video|audio|track|embed|object|link)\b/i.test(value)) return value;
+        const template = document.createElement('template');
+        html.set.call(template, value);
+        return inspectNode(template.content) ? html.get.call(template) : value;
+    }
+    for (const name of ['innerHTML','outerHTML']) {
+        const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, name);
+        if (!descriptor?.configurable || !descriptor.set) continue;
+        Object.defineProperty(Element.prototype, name, {...descriptor, set(value) {
+            descriptor.set.call(this, screened(value));
+        }});
+    }
+    const adjacent = Element.prototype.insertAdjacentHTML;
+    Element.prototype.insertAdjacentHTML = function (position, value) {
+        return adjacent.call(this, position, screened(value));
     };
     // Detect parser-created frames and later replacements without reading a foreign document.
     const frames = new MutationObserver(records => {

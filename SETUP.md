@@ -2,10 +2,23 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.7.0/kuesten-consent-1.7.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.8.0/kuesten-consent-1.8.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
+
+### Sperren und Wirksamkeit
+
+Seit 1.8.0 begrenzt eine zusätzliche [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy) externe Ressourcen in gefilterten HTML-Antworten entsprechend der Auswahl. Bestehende Richtlinien gelten weiter. Beim Update die vollständige Seitenzwischenspeicherung für diese Antworten deaktivieren oder Einwilligungszustände zuverlässig trennen. Auch bei CDN und Reverse Proxy müssen die Header erhalten bleiben. Das Laufzeitskript von verzögertem Laden und Bündelung ausschließen.
+
+1. Bei **Dienste & Einstellungen** unbekannte externe Ressourcen nach Zweck zuordnen. Auch „Alles akzeptieren“ öffnet keine unbekannten Hosts. Externe Ressourcen über HTTPS bereitstellen. Unbedingt erforderliche Ressourcen über die Kategorie Erforderlich mit genauem Host und Pfad einrichten. Reguläre Links bleiben anklickbar.
+2. Unter **Healthcheck → Wirksamkeit der Sperren** den lokalen Selbsttest kontrollieren. Er prüft beim Öffnen die produktiven Browser-Hooks mit synthetischen Testregeln in einem leeren Frame. Dafür setzt und löscht er kurzlebige Testcookies im Adminbrowser. Die Cookie Store API wird nur bei Verfügbarkeit geprüft. Der Test erfasst weder eine komplette Website noch das Verhalten eines Drittanbieters.
+3. Das Protokoll speichert bis zu 100 Kombinationen von Dienst und Kanal mit letztem Sperrzeitpunkt, höchstens einmal pro Minute je Kombination. WP-Cron entfernt Einträge nach 30 Tagen. Browserberichte können unvollständig oder fehlerhaft sein. Richtlinienverstöße können auch durch andere CSP-Header entstehen. Der Analyseexport enthält die Einträge unter blocks.
+4. Abgemeldet in einem frischen Profil testen. Erstaufruf, Ablehnung, erneuter Aufruf, Teilzustimmung, Vollzustimmung und Widerruf einschließlich zweitem Tab vergleichen. Netzwerk und Cookie-Speicher in den Entwicklerwerkzeugen kontrollieren. Insbesondere auf abweichende Ports, CDN-Bilder, Kartenzahlung und andere externe Widgets achten.
+
+Der Widerruf sperrt weitere erfasste Aufrufe, bricht laufende erfasste Anfragen ab und lädt das Dokument neu. Andere Tabs benötigen Unterstützung für BroadcastChannel. Frühere Übermittlungen, fremde Cookies und Vorgänge innerhalb zugelassener fremder Frames lassen sich nicht zurückholen. Gleichursprüngliche Skripte und Server-Proxys benötigen bei unbekannten Diensten eigene Regeln. Unbekannte First-Party-Cookies werden nicht pauschal gelöscht. WordPress- und WooCommerce-Sitzungsfunktionen müssen verfügbar bleiben.
+
+**Reproduzierbarer Entwicklungstest.** Nur in einer isolierten WordPress-Testinstallation die Datei tests/fixtures/kvc-fixture.php nach wp-content/mu-plugins kopieren. Sie enthält simulierte Tracking-Einbindungen und gehört weder in das Plugin-ZIP noch auf eine Live-Seite. Mit aktiviertem Plugin und installiertem Chrome im Repository npm ci --prefix scanner ausführen. Die Testseite muss unter http://127.0.0.1:8899 erreichbar sein oder über KVC_TEST_SITE auf 127.0.0.1 konfiguriert werden. node tests/enforcement.mjs prüft die Dialogentscheidungen mit abgefangenen externen Anfragen. wp eval-file tests/enforcement.php prüft die Serverfilter. Diese Entwicklungswerkzeuge sind für den normalen Pluginbetrieb nicht erforderlich.
 
 ### Player-Referenz
 
@@ -191,7 +204,7 @@ Ab init registriert der Test eine Funktion im gewählten PHP-Namespace für die 
 
 Die [PHP-Namensauflösung](https://www.php.net/manual/de/language.namespaces.fallback.php) hilft bei unqualifiziertem curl_exec und beim Auslesen von curl_multi_info_read. Explizites \curl_exec, importierte Funktionen, Aufrufe außerhalb von Namespaces, bereits gebundene Aufrufstellen, Hintergrundjobs und andere Sitzungen können dem Test entgehen. Globale Handles decken nur einen Teil davon ab. Der Test blockiert keine Übertragungen.
 
-Plugins, die curl_exec außerhalb der WordPress-HTTP-API aufrufen, lösen keine WordPress-Transport-Hooks aus. Eigene Integrationen können den Aufruf durch den mitgelieferten Adapter ersetzen. Er erhält Rückgabewert und Verhalten des PHP-Aufrufs und beobachtet den letzten effektiven Host. Das Beispiel zeigt auch eine vorgelagerte Einwilligungsprüfung für einen optionalen Dienst.
+Plugins, die curl_exec außerhalb der WordPress-HTTP-API aufrufen, lösen keine WordPress-Transport-Hooks aus. Eigene Integrationen können den Aufruf durch den mitgelieferten Adapter ersetzen. Ab 1.8.0 prüft der Einzeladapter das Ziel vor dem Aufruf. Er gibt bei gesperrtem oder fehlendem Ziel false zurück und deaktiviert automatische Weiterleitungen am Handle. Bei erlaubten Zielen reicht er das Ergebnis weiter. Direkte Aufrufe ohne Adapter bleiben außerhalb dieser Sperre. Das Beispiel zeigt auch eine vorgelagerte Einwilligungsprüfung für einen optionalen Dienst.
 
 ~~~php
 if (function_exists('Kueste\Consent\allowed') && \Kueste\Consent\allowed('matomo')) {

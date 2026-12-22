@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 1.7.0
+ * Version: 1.8.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -20,6 +20,7 @@ require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/lifetimes.php';
 require_once __DIR__ . '/directory.php';
 require_once __DIR__ . '/settings.php';
+require_once __DIR__ . '/enforcement.php';
 require_once __DIR__ . '/html.php';
 require_once __DIR__ . '/interface.php';
 
@@ -43,7 +44,7 @@ require_once __DIR__ . '/background.php';
 require_once __DIR__ . '/cloud.php';
 register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\stop_analysis');
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -91,6 +92,8 @@ function filter_page(string $html, int $phase): string {
     [$filtered, $seen, $unknown, $cookies, $storage, $confirmed] = filter_html($html);
     if (!headers_sent()) {
         header_remove('Content-Length');
+        header('Content-Security-Policy: ' . consent_policy(), false);
+        header('X-DNS-Prefetch-Control: off');
         $confirmed += filter_cookies($cookies);
         $confirmed += filter_link_headers($unknown);
     }
@@ -114,9 +117,9 @@ function filter_link_headers(array &$unknown): array {
                 $rel = strtolower(trim($parts[2]));
                 if (preg_match('/\\b(?:dns-prefetch|preconnect|prefetch|prerender|preload|modulepreload)\\b/', $rel)) {
                     $hint = in_array($rel, ['preconnect', 'dns-prefetch'], true);
-                    $matched = match_url($parts[1], $unknown, $hint);
+                    $matched = resource_rules($parts[1], $unknown, $hint);
                     if (!$hint) {
-                        $seen += $matched;
+                        $seen += array_intersect_key($matched, services());
                     }
                     if (blocked($matched)) {
                         $changed = true;
@@ -159,6 +162,7 @@ function filter_cookies(array &$cookies, bool $expire = true): array {
         if ($id !== null) {
             $seen[$id] = true;
             if (!allowed($id)) {
+                record_blocks(['header|' . $id]);
                 $modified = true;
                 continue;
             }

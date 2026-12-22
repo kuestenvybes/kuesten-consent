@@ -38,43 +38,59 @@ function record_channel(string $channel, array $signals): void {
     }
 }
 
-// Restrict automatic server blocking to measurement endpoints. API hosts can also serve orders or payments.
-function server_request($response, $arguments, $url) {
-    if ($response !== false || !did_action('init') || ($GLOBALS['kvc_auditing_provider'] ?? null) === $url) {
-        return $response;
-    }
-    $host = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
-    if (!$host ||
-        !preg_match('/^[a-z0-9.-]{1,253}$/D', $host)) {
-        return $response;
-    }
+// Block unambiguous endpoints and optional trackers, keeping transactional APIs available.
+function denied_server_service(string $url): ?string {
+    $host = strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
     $path = (string) wp_parse_url($url, PHP_URL_PATH);
     $id = measurement_service($host, $path, (string) wp_parse_url($url, PHP_URL_QUERY));
-    if ($id === null) {
-        $unknown = [];
-        $matches = match_url($url, $unknown);
-        foreach (array_keys($matches) as $candidate) {
-            if (!isset(catalog()[$candidate]) && !services()[$candidate]['essential']) {
-                $id = $candidate;
-                break;
-            }
-        }
+    if ($id && !allowed($id)) return $id;
+    $unknown = [];
+    foreach (match_url($url, $unknown) as $candidate => $_) {
+        $service = services()[$candidate];
+        if (allowed($candidate)) continue;
+        if (!isset(catalog()[$candidate]) || $service['category'] === 'Statistik' ||
+            in_array($candidate, ['google-tag-manager','google-ads','meta-pixel','tiktok-pixel','youtube','vimeo','google-fonts'], true)) return $candidate;
     }
-    if (!$id && $host === wp_parse_url(home_url(), PHP_URL_HOST)) {
+    return null;
+}
+
+function server_request($response, $arguments, $url) {
+    if ($response !== false || ($GLOBALS['kvc_auditing_embed'] ?? null) === $url || ($GLOBALS['kvc_auditing_provider'] ?? null) === $url) {
         return $response;
     }
-    if (!$id && measurement_candidate($path)) {
-        record_channel('candidates', [$host => '']);
-    }
-    record_channel('server', [$host => $id ?: '']);
-    if ($id) {
-        record_findings([$id => true], [], [], [], 'server');
-        if (!allowed($id)) {
-            return new \WP_Error('kvc_no_consent', 'Für diesen Messdienst fehlt die Einwilligung.');
+    if (!did_action('plugins_loaded')) return $response;
+    $host = strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
+    if (!preg_match('/^[a-z0-9.-]{1,253}$/D', $host)) return $response;
+    $refused = denied_server_service($url);
+    if ($refused) record_blocks(['http|' . $refused]);
+    if (did_action('init')) {
+        $path = (string) wp_parse_url($url, PHP_URL_PATH);
+        $id = $refused ?? measurement_service($host, $path, (string) wp_parse_url($url, PHP_URL_QUERY));
+        if (!$id) {
+            $unknown = [];
+            foreach (match_url($url, $unknown) as $candidate => $_) {
+                if (!isset(catalog()[$candidate]) && !services()[$candidate]['essential']) {
+                    $id = $candidate;
+                    break;
+                }
+            }
+        }
+        if ($id || $host !== wp_parse_url(home_url(), PHP_URL_HOST)) {
+            if (!$id && measurement_candidate($path)) record_channel('candidates', [$host => '']);
+            record_channel('server', [$host => $id ?: '']);
+            if ($id) record_findings([$id => true], [], [], [], 'server');
         }
     }
-    return $response;
+    return $refused ? new \WP_Error('kvc_no_consent', 'Für diesen Dienst fehlt die Einwilligung.') : $response;
 }
+// The Requests transport follows redirects internally, without another pre_http_request.
+add_action('requests-requests.before_redirect', static function ($location): void {
+    if (!did_action('plugins_loaded') || !is_string($location)) return;
+    if ($id = denied_server_service($location)) {
+        record_blocks(['http|' . $id]);
+        throw new \WpOrg\Requests\Exception('Weiterleitung ohne Einwilligung gesperrt.', 'kvc_no_consent');
+    }
+}, PHP_INT_MAX);
 add_filter('pre_http_request', __NAMESPACE__ . '\\server_request', 1, 3);
 
 function runtime_script(): void {
@@ -93,7 +109,7 @@ function runtime_script(): void {
         }
         $rules[$id] = [
             'hosts' => $service['hosts'], 'essential' => $service['essential'],
-            'allowed' => allowed($id),
+            'allowed' => allowed($id), 'cookies' => $service['cookies'],
         ];
         if (!$service['essential'] && $rules[$id]['allowed'] && $service['hosts']) {
             $rules[$id]['frameNames'] = frame_report_names($id, $service);
@@ -103,6 +119,7 @@ function runtime_script(): void {
         'id' => 'kvc-runtime',
         'src' => plugins_url('assets/runtime.js', __FILE__) . '?ver=' . VERSION,
         'data-config' => wp_json_encode([
+            'protected' => array_values(array_map('constant', array_filter(['AUTH_COOKIE','SECURE_AUTH_COOKIE','LOGGED_IN_COOKIE','TEST_COOKIE','PASS_COOKIE'], 'defined'))),
             'measure' => $measure, 'cookiePrefixes' => array_values(array_unique($prefixes)), 'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('kvc_runtime'),
             'frameAudit' => current_user_can('manage_options') ? wp_create_nonce('kvc_local_frames') : null,
@@ -130,6 +147,12 @@ function runtime_report(): void {
     if (is_string($metadata) && strlen($metadata) <= 8000) {
         $batch = json_decode($metadata, true, 4);
         if (is_array($batch)) save_lifetimes($batch, 'browser');
+    }
+    $blocks = wp_unslash($_POST['blocks'] ?? '');
+    if (is_string($blocks) && strlen($blocks) <= 4000) {
+        $items = json_decode($blocks, true, 3);
+        if (is_array($items)) record_blocks(array_filter(array_slice($items, 0, 40), static fn($key) =>
+            is_string($key) && preg_match('/^(cookie|request|policy|worker)\|/', $key)));
     }
     $frames = [];
     $candidates = [];

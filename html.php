@@ -78,6 +78,7 @@ function filter_html(string $html): array {
     $unknown = [];
     $cookies = [];
     $storage = [];
+    $events = [];
     $blocked_groups = [];
     $frames = [];
     $assets = [
@@ -107,7 +108,7 @@ function filter_html(string $html): array {
             if (str_contains($attribute, 'srcset') || $attribute === 'srcdoc') {
                 $matched += assets_in_text($value, $unknown);
             } else {
-                $resource = match_url($value, $unknown, $hint);
+                $resource = resource_rules($value, $unknown, $hint);
                 $matched += $resource;
                 if (in_array($tag, ['IFRAME', 'FRAME'], true)) {
                     $host = strtolower((string) wp_parse_url($value, PHP_URL_HOST));
@@ -173,6 +174,9 @@ function filter_html(string $html): array {
             continue;
         }
 
+        foreach ($matched as $id => $_) {
+            if (!allowed($id)) $events['html|' . ($id === '@unknown' ? 'unknown' : $id)] = true;
+        }
         foreach ($attributes as $attribute) {
             $tags->remove_attribute($attribute);
         }
@@ -189,7 +193,7 @@ function filter_html(string $html): array {
             $tags->set_modifiable_text('');
         } else {
             $tags->set_attribute('hidden', true);
-            $embed = in_array($tag, ['IFRAME', 'OBJECT', 'EMBED'], true);
+            $embed = !isset($matched['@unknown']) && in_array($tag, ['IFRAME', 'OBJECT', 'EMBED'], true);
             $tags->set_attribute('data-kvc-blocked', $embed ? 'embed' : 'asset');
             if ($embed) {
                 $tags->set_attribute('data-kvc-services', implode(' ', array_keys($matched)));
@@ -197,6 +201,7 @@ function filter_html(string $html): array {
         }
     }
 
+    record_blocks(array_keys($events));
     if ($blocked_groups) {
         $tags = new \WP_HTML_Tag_Processor($tags->get_updated_html());
         while ($tags->next_tag('SCRIPT')) {

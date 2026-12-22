@@ -126,7 +126,7 @@ function resolve_embed(string $key, int $post_id, int $index): ?string {
 }
 
 function audit_get(string $url, array $args, ?array &$client = null) {
-    $GLOBALS['kvc_auditing_embed'] = true;
+    $GLOBALS['kvc_auditing_embed'] = $url;
     try {
         $args['sslverify'] = true;
         return func_num_args() >= 3 ? client_fetch($url, $args, $client) : wp_safe_remote_get($url, $args);

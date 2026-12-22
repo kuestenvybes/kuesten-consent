@@ -357,6 +357,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
     delete_option('kvc_frame_scan');
     delete_option('kvc_frame_browser');
     delete_option('kvc_player_reference');
+    delete_option('kvc_blocks');
     delete_option('kvc_frame_html');
     delete_option('kvc_local_frames');
     wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent'));

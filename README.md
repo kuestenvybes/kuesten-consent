@@ -2,7 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 1.7.0 für Webhosting
+## Version 1.8.0 für Webhosting
+
+**[Sperren und Wirksamkeit](SETUP.md#sperren-und-wirksamkeit)** – Unbekannte externe Ressourcen sind im geschützten Frontend standardmäßig gesperrt. Der Healthcheck testet beim Öffnen die lokalen Browserregeln und zeigt die letzten Sperren. Vor dem Einsatz externe Medien, CDN, Zahlungsfunktionen und Cache-Verhalten prüfen.
 
 **[YouTube und Vimeo im Chrome-Test](SETUP.md#player-referenz)** zeigt im Healthcheck und Katalog die gemessenen Restlaufzeiten aus isolierten Testprofilen. Die erste Messung liegt lokal bei. Optional gleicht WordPress neue Referenzwerte von GitHub ab. Die Daten sagen nichts über individuelle Besucher aus.
 
@@ -28,7 +30,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.7.0/kuesten-consent-1.7.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.8.0/kuesten-consent-1.8.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 
@@ -46,7 +48,7 @@ Das lokal geladene Laufzeitskript prüft nach seinem Start typische URL-Zuweisun
 
 Clientberichte übermitteln bis zu 40 Host- und Dienstkombinationen pro Dokument an die eigene WordPress-Installation. Sie sind unbestätigte Hinweise und können manipuliert werden. Der Healthcheck führt pro Kanal bis zu 100 Hosts. Die Erkennung speichert Hostnamen, Katalogzuordnungen und Zeitpunkte. Der Browser überträgt für passende Regeln deren bereits konfigurierte Host- und Pfadvorgabe. Individuelle Anfragepfade und Abfrageparameter bleiben lokal. Auch Hostnamen können personenbezogene Bestandteile enthalten. Unbekannte Ziele werden zur Prüfung angezeigt. Eine eigene Regel unter **Dienste & Einstellungen** wirkt auch auf passende Aufrufe der WordPress-HTTP-API.
 
-Der Serverfilter prüft nach Beginn von init ausgehende WordPress-HTTP-API-Aufrufe über pre_http_request. Er berücksichtigt typische Google-Analytics-Messpfade, Meta Conversions API, TikTok Events API und Matomo. Erkannte Messendpunkte werden ohne zugeordnete Einwilligung mit WP_Error abgebrochen, auch in Hintergrundjobs ohne Besuchercookie. Bei geteilten API-Hosts möglichst enge Pfadregeln wählen. Direkte cURL-Aufrufe, andere HTTP-Clients und externe Trackingserver brauchen gesonderte Integrationen.
+Der Serverfilter prüft ab plugins_loaded ausgehende WordPress-HTTP-API-Aufrufe über pre_http_request. Er berücksichtigt typische Google-Analytics-Messpfade, Meta Conversions API, TikTok Events API und Matomo. Erkannte Messendpunkte werden ohne zugeordnete Einwilligung mit WP_Error abgebrochen, auch in Hintergrundjobs ohne Besuchercookie. Bei geteilten API-Hosts möglichst enge Pfadregeln wählen. Direkte cURL-Aufrufe, andere HTTP-Clients und externe Trackingserver brauchen gesonderte Integrationen.
 
 ## Erweiterte Erkennung
 
@@ -103,7 +105,7 @@ Erkannte Katalogdienste werden über ihre Formularfelder bearbeitet. Über „Di
 
 Der Katalog enthält Regeln für Google Analytics, Google Tag Manager, Google Ads, Meta Pixel, Matomo, Microsoft Clarity, Hotjar, TikTok Pixel, YouTube, Vimeo, Google Maps, Google Fonts, Gravatar, Instagram-Medien, WordPress-Emojis und WooCommerce-Bestellzuordnung. Die HTML-Prüfung arbeitet vor dem Rendern im Browser. Sie berücksichtigt bekannte Skripte, Inline-Signaturen, Einbettungen, Pixel und Ressourcenhinweise. Eine zweite Prüfung berücksichtigt zu blockierten WordPress-Skripten gehörende Inline-Skripte. Bei einem Widerruf wird die Seite neu geladen und ein Teil bekannter eigener Cookies für die Pfade `/` und den WordPress-Frontendpfad gelöscht.
 
-Der Scanner sammelt Dienst-IDs und maximal 100 Hostnamen pro Kanal. Die Aktivitätsübersicht berücksichtigt bis zu 200 Hosts. Diese Liste enthält auch Hinweise aus Inline-Code und kann Fehlalarme enthalten. Unbekannte Hosts bleiben bis zur Regelkonfiguration unverändert. Für native Netzwerkclients außerhalb der WordPress-HTTP-API, Drittanbieter-Frames, Worker, HTTP-Early-Hints außerhalb von PHP und vorgeschaltete Caches sind eigene Prüfungen erforderlich. GTM-Container müssen intern so konfiguriert sein, dass jedes nachgeladene Tag seine eigene zweckbezogene Freigabe respektiert. Der Schalter für den Container allein trennt keine darin enthaltenen Tags. Fremde Cookies, abweichende Cookie-Domains und -Pfade sowie Local Storage von Dritten können beim Widerruf nicht von diesem Plugin pauschal gelöscht werden.
+Der Scanner sammelt Dienst-IDs und maximal 100 Hostnamen pro Kanal. Die Aktivitätsübersicht berücksichtigt bis zu 200 Hosts. Diese Liste enthält auch Hinweise aus Inline-Code und kann Fehlalarme enthalten. Unbekannte externe Ressourcen werden im geschützten Frontend bis zur Zuordnung gesperrt. Server-APIs ohne eindeutige Zuordnung bleiben verfügbar. Für native Netzwerkclients außerhalb der WordPress-HTTP-API, Drittanbieter-Frames, Worker, HTTP-Early-Hints außerhalb von PHP und vorgeschaltete Caches sind eigene Prüfungen erforderlich. GTM-Container müssen intern so konfiguriert sein, dass jedes nachgeladene Tag seine eigene zweckbezogene Freigabe respektiert. Der Schalter für den Container allein trennt keine darin enthaltenen Tags. Fremde Cookies, abweichende Cookie-Domains und -Pfade sowie Local Storage von Dritten können beim Widerruf nicht von diesem Plugin pauschal gelöscht werden.
 
 ## Rechtsgrundlagen und Nachweis
 

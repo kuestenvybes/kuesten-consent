@@ -47,6 +47,10 @@ function checks(): array {
         ['Browser-Speicher', empty($data['storage']), empty($data['storage']) ? 'Keine Hinweise im Inline-Code.' :
             'Verwendung im Browser prüfen · ' . implode(', ', array_keys($data['storage']))],
         ['Einwilligungsregister', (bool) get_option('kvc_schema'), get_option('kvc_schema') ? 'Register eingerichtet · ' . retention_label(register_days()) . ' Aufbewahrung' : 'Datenbankeinrichtung prüfen.'],
+        ['Sperrprotokoll', !isset(recent_blocks()['html|unknown']) && !isset(recent_blocks()['request|unknown']),
+            isset(recent_blocks()['html|unknown']) || isset(recent_blocks()['request|unknown'])
+                ? 'Nicht zugeordnete Ressourcen wurden gesperrt. Externe Hosts und betroffene Funktionen prüfen.'
+                : 'Keine Sperren unbekannter HTML- oder Browser-Anfragen gemeldet.'],
         ['Browser-Anfragen', ...channel_status('browser')],
         ['Server-Anfragen', ...channel_status('server')],
         ['Automatischer Frame-Scan', ...frame_scan_status()],
@@ -142,7 +146,7 @@ function dashboard(string $tab): void {
                 <?php endforeach;
             endforeach; ?>
         </section>
-        <?php render_frame_lifetimes(); render_script_results(); render_automation(); render_cloud(); render_transport(); ?>
+        <?php render_enforcement(); render_frame_lifetimes(); render_script_results(); render_automation(); render_cloud(); render_transport(); ?>
         <p>Browserberichte sind technische Hinweise. Der Inhalts-Scan führt kein JavaScript aus. Messpfade sind Hinweise. Die fachliche Zuordnung erfolgt unter Dienste & Einstellungen.</p>
     <?php endif; ?>
     </div>
