@@ -6,21 +6,7 @@ defined('ABSPATH') || exit;
 // Only unambiguous endpoints qualify for service-level blocking.
 function measurement_service(string $host, string $path, string $query = ''): ?string {
     if ($host === wp_parse_url(home_url(), PHP_URL_HOST) && ($local = local_match($path,$query))) return $local;
-    if (preg_match('~^/(?:debug/)?(?:mp/|g/|j/)?(?:collect|batch)/?$~', $path) &&
-        (host_matches($host, 'google-analytics.com') ||
-        preg_match('~(?:^|&)(?:tid|measurement_id)=G-[a-z0-9]+(?:&|$)~i', $query))) {
-        return 'google-analytics';
-    }
-    if ($host === 'graph.facebook.com' && preg_match('~^/(?:v[\d.]+/)?\d+/events/?$~', $path)) {
-        return 'meta-pixel';
-    }
-    if ($host === 'business-api.tiktok.com' && preg_match('~/event/track/?$~', $path)) {
-        return 'tiktok-pixel';
-    }
-    if (preg_match('~/(?:matomo|piwik)\.php$~i', $path)) {
-        return 'matomo';
-    }
-    return null;
+    return primary_measurement($host,$path,$query);
 }
 
 function measurement_candidate(string $path): bool {

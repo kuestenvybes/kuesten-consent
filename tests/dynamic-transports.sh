@@ -94,14 +94,16 @@ foreach ($clients as $name=>$run) {
   if($hits!==($expected?1:0))$ok=false;
  }
 }
-// Measure the boundary independently. A native call outside a scanned
-// class has no PHP-level hook here. Never use an external address.
-if ($phase==='reject') {
+// The former unguarded counterexample, now run through PHP auto_prepend_file.
+foreach (['control','matomo.php','wp-json/iawp/search'] as $target) {
     $count=count(file(__DIR__.'/requests'));
-    $raw=\curl_init($base.'raw/matomo.php');
-    \curl_setopt($raw,CURLOPT_RETURNTRANSFER,true);
+    $raw=\curl_init($base.'raw/'.$target);
+    \curl_setopt_array($raw,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>3,CURLOPT_PROXY=>'']);
     \curl_exec($raw);
-    echo 'unmanaged global hits '.(count(file(__DIR__.'/requests'))-$count)."\n";
+    $hits=count(file(__DIR__.'/requests'))-$count;
+    echo 'standalone '.$target.' hits '.$hits."\n";
+    $expected=$target==='control'||($phase==='custom' && $target==='wp-json/iawp/search');
+    if($hits!==(int)$expected)$ok=false;
 }
 if(!$ok)exit(4);
 PHP
@@ -125,7 +127,7 @@ for mode in ('reject','custom','reject'):
     token=result['data']['token']
     headers['Cookie']=d['cookie']+'='+token
     print(mode,flush=True)
-    command=['php']
+    command=['php','-d','auto_prepend_file='+os.environ['KVC_WP_ROOT']+'/wp-content/plugins/kuesten-consent/standalone.php']
     if os.getenv('KVC_BLOCKSY_TEST')=='1':
         command+=['-d','allow_url_fopen=0']
     subprocess.run(command+['test.php',mode],input=token.encode(),check=True)

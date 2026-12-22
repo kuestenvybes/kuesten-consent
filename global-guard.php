@@ -1,6 +1,6 @@
 <?php
 namespace Kueste\Consent;
-defined('ABSPATH') || exit;
+defined('ABSPATH') || defined('KVC_PREPEND') || exit;
 
 // Only replace function names. Never compile URLs, arguments or option values.
 // Restrict inference to one named class in a single unbracketed namespace.
@@ -60,8 +60,21 @@ function global_transport_body(string $class,string $source,string $digest): ?st
     return isset($changed) ? $source : null;
 }
 
+function guarded_handle_denied(\CurlHandle $handle): bool {
+    if (function_exists(__NAMESPACE__.'\\transport_denied')) return transport_denied($handle);
+    // Standalone execution without a WordPress receipt. Do not trust a cookie alone.
+    $url=curl_getinfo($handle,CURLINFO_EFFECTIVE_URL);
+    if (!is_string($url) || $url==='') return true;
+    $parts=parse_url($url);
+    $host=strtolower(rtrim($parts['host'] ?? '','.'));
+    $path=$parts['path'] ?? '/';
+    return additional_measurement($host,$path)!==null ||
+        primary_measurement($host,$path,$parts['query'] ?? '')!==null ||
+        (bool)preg_match('~/(?:iawp/search|independent-analytics/iawp-click-endpoint\.php)/?$~i',$path);
+}
+
 function guarded_curl_exec(\CurlHandle $handle): string|bool {
-    return transport_denied($handle) ? false : \curl_exec($handle);
+    return guarded_handle_denied($handle) ? false : \curl_exec($handle);
 }
 
 function global_queues(): \WeakMap {
@@ -70,7 +83,7 @@ function global_queues(): \WeakMap {
 }
 
 function guarded_curl_multi_add_handle(\CurlMultiHandle $multi_handle,\CurlHandle $handle): int {
-    if (transport_denied($handle)) return CURLM_BAD_EASY_HANDLE;
+    if (guarded_handle_denied($handle)) return CURLM_BAD_EASY_HANDLE;
     $result=\curl_multi_add_handle($multi_handle,$handle);
     if ($result===CURLM_OK) {
         $queues=global_queues();
@@ -91,7 +104,7 @@ function guarded_curl_multi_exec(\CurlMultiHandle $multi_handle, &$still_running
     $queues=global_queues();
     $blocked=[];
     foreach ($queues[$multi_handle] ?? [] as $handle=>$_) {
-        if (transport_denied($handle)) $blocked[]=$handle;
+        if (guarded_handle_denied($handle)) $blocked[]=$handle;
     }
     foreach ($blocked as $handle) {
         if (guarded_curl_multi_remove_handle($multi_handle,$handle)!==CURLM_OK) {

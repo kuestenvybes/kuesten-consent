@@ -100,7 +100,23 @@ function render_direct_guard(): void {
     <p>Direkte PHP-Datei · <?php echo esc_html($last ? wp_date('d.m. H:i',$last['time']).' · '.($status ? 'HTTP '.$status : 'Nicht erreichbar') : 'Prüfung ausstehend'); ?>
     <?php if (!in_array($status,[403,404],true)) echo ' · Zugriff im Webserver prüfen'; ?></p>
     <p>Für direkte Messziele registrierte Namespaces · <?php echo esc_html(implode(', ',array_intersect($active,array_keys(automatic_names()))) ?: 'Keine'); ?></p>
-    <?php render_transports(); render_entry_guard(); render_global_coverage(); ?>
+    <?php render_transports(); render_entry_guard(); render_global_coverage(); render_standalone(); ?>
     <p>Die Zahl der Fundstellen ist kein Sperrnachweis. Die zusätzliche Prüfung greift bei passender Datei und rechtzeitigem Laden über Composer oder ein festes Profil. Andere globale Aufrufe benötigen Startschutz, einen erkannten Messcallback oder eine Integration an der Quelle.</p>
     <?php
+}
+
+function render_standalone(): void {
+    $file=__DIR__.'/standalone.php';
+    $ini=WP_CONTENT_DIR.'/kvc-scripts/.user.ini';
+    $configured=is_file($ini) && !is_link($ini) && is_readable($ini) &&
+        trim((string)file_get_contents($ini,false,null,0,4096))==='auto_prepend_file="'.$file.'"';
+    echo '<h4>Eigenständige PHP-Skripte</h4>';
+    echo '<p>'.esc_html($configured ? 'Startregel im Beispielordner vorhanden. Wirksamkeit im Zielprozess prüfen.' :
+        'Keine passende Startregel im Beispielordner wp-content/kvc-scripts erkannt. Andere Verzeichnisse und CLI-Aufrufe sind hier nicht einsehbar.').'</p>';
+    echo '<details><summary>Startregel für einen eigenen Skriptordner oder Cronjob</summary>';
+    echo '<p>Für eigene vertrauenswürdige PHP-Dateien bis 1 MiB. Die Regel nur im eigenen Skriptordner in .user.ini setzen. Vorhandene Startregeln beibehalten und Konflikte zuerst klären. Niemals für die gesamte Website oder den Upload-Ordner setzen.</p>';
+    echo '<code>'.esc_html('auto_prepend_file="'.$file.'"').'</code>';
+    echo '<p>Für einen CLI-Aufruf den Programmpfad anpassen.</p>';
+    echo '<code>'.esc_html('php -d '.("'auto_prepend_file=".str_replace("'","'\\''",$file)."'").' /pfad/zum/skript.php').'</code>';
+    echo '<p>Ohne geladenes WordPress bleiben bekannte Messziele gesperrt. Die Startregel arbeitet unabhängig von der Plugin-Aktivierung. Vor Löschen oder Verschieben zuerst die Regel entfernen und die PHP-Cachefrist abwarten.</p></details>';
 }

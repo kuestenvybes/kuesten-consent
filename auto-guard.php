@@ -76,15 +76,7 @@ function guard_measurement(string $url): ?string {
                 in_array($rule['category'],['Statistik','Marketing'],true)) return $candidate;
         }
     }
-    if (host_matches($host,'google-analytics.com') && in_array(rtrim($path,'/'),['/r/collect','/ccm/collect'],true)) return 'google-analytics';
-    if (in_array($host,['api.mixpanel.com','api-eu.mixpanel.com','api-js.mixpanel.com'],true) &&
-        in_array(rtrim($path,'/'),['/track','/engage','/import','/groups'],true)) return 'kvc-mixpanel';
-    if ($host === 'www.facebook.com' && rtrim($path, '/') === '/tr') return 'meta-pixel';
-    if (host_matches($host, 'clarity.ms') && $path === '/collect') return 'microsoft-clarity';
-    if ($host === 'plausible.io' && rtrim($path,'/') === '/api/event') return 'kvc-plausible';
-    if ($host === 'px.ads.linkedin.com' && rtrim($path,'/') === '/collect') return 'kvc-linkedin-insight-tag';
-    if ($host === 'ct.pinterest.com' && rtrim($path,'/') === '/v3') return 'kvc-pinterest-tag';
-    if (in_array($host,['us.i.posthog.com','eu.i.posthog.com'],true) && in_array(rtrim($path,'/'),['/i/v0/e','/capture','/batch'],true)) return 'kvc-posthog';
+    if ($id=additional_measurement($host,$path)) return $id;
     return measurement_service($host, $path, (string) wp_parse_url($url, PHP_URL_QUERY));
 }
 

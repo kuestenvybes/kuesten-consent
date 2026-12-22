@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.16.0/kuesten-consent-1.16.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.17.0/kuesten-consent-1.17.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -379,3 +379,25 @@ Beim Lesen der Plugin-Header prüft Küsten Consent, ob WordPress gerade im regu
 Erfasst werden direkte cURL-Aufrufe, auch außerhalb von Klassen, in Dateien bis 1 MiB. Bei erkannten Hilfsdateien folgt die Prüfung bis zu drei lokalen Einbindungen mit festem PHP-Dateinamen und __DIR__ oder einer Pfadkonstante mit Endung _DIR oder _PATH. Als Zwischenstationen werden plugin.php, bootstrap.php, init.php und loader.php erkannt. Hilfsdateien benötigen einen passenden Scan mit cURL-Initialisierung und Versand. Fremde Verzeichnisse, vendor und vendor_prefixed bleiben von diesem Ladeweg ausgeschlossen.
 
 „Nur Ladeweg erfasst“ bedeutet, dass die Datei einen möglichen Verweis enthält. „Mit Prüfung geladen“ bestätigt die ergänzte Zielprüfung in dieser Anfrage. Beide Angaben belegen keine tatsächliche Übertragung. Frühere Plugins, variable Funktionsnamen, unbekannte Ziele, Weiterleitungen, beliebige dynamische Includes sowie eigenständige PHP-Skripte bleiben mögliche Lücken. Messungen dort direkt beim Anbieter oder im Quellplugin deaktivieren oder an die Einwilligung binden.
+
+### Eigenständige PHP-Skripte ab 1.17.0
+
+Unabhängige PHP-Prozesse starten ohne WordPress-Plugin-Hooks. Für einen dedizierten Ordner oder einen CLI-Job kann PHP die mitgelieferte Datei standalone.php automatisch vor der eigentlichen Skriptdatei ausführen. Der Healthcheck zeigt den absoluten Pfad dieser Installation. Keine PHP-Erweiterung erforderlich. Die Startregel gilt unabhängig von der WordPress-Pluginaktivierung.
+
+**Web** – Nur in einem eigenen, vertrauenswürdigen Skriptverzeichnis auf CGI/FastCGI mit aktivierter .user.ini verwenden. Niemals pauschal in der Website-Wurzel, in Uploads oder in Verzeichnissen fremder Anwendungen setzen. Eine bestehende auto_prepend_file-Regel darf nicht überschrieben werden. Den absoluten Pfad in der folgenden Zeile anpassen.
+
+~~~ini
+auto_prepend_file="/absoluter/pfad/wp-content/plugins/kuesten-consent/standalone.php"
+~~~
+
+**CLI und Cron** – Für jeden betreffenden Startbefehl den Pfad anpassen. Andere PHP-Prozesse übernehmen diese Option nicht.
+
+~~~sh
+php -d 'auto_prepend_file=/absoluter/pfad/wp-content/plugins/kuesten-consent/standalone.php' /pfad/zum/skript.php
+~~~
+
+**Einwilligung** – Hat das Skript beim Versand bereits WordPress mit aktivem Küsten Consent geladen, prüft die Erweiterung den Beleg und die hinterlegten Ziele. Ohne WordPress werden die integrierten Messpfade vorsorglich blockiert, auch wenn der Browser einen Cookie sendet. Ohne WordPress stehen benutzerdefinierte Regeln und die Belegprüfung nicht zur Verfügung. Die Prüfung startet selbst kein WordPress.
+
+**Grenzen** – Die Prüfung betrifft die gestartete lokale PHP-Datei bis 1 MiB und direkte unterstützte Funktionsaufrufe einschließlich einfacher Aliase. Externe Includes, dynamische Funktionsnamen, unbekannte Ziele, automatische Weiterleitungen und alternative Versandwege können außerhalb der Prüfung bleiben. Der Filter führt die Datei in globalem Gültigkeitsbereich einmal aus und beendet den Prozess danach. Nicht mit auto_append_file kombinieren. Ungeeignete Dateien, etwa mit mehrdeutigen cURL-Fundstellen, können mit HTTP 503 bzw. Exitcode 1 abbrechen. Zuerst mit funktionaler Kontrollanfrage testen.
+
+**Rückbau** – Vor dem Löschen oder Verschieben des Plugins die Startoptionen entfernen. Bei .user.ini die PHP-Cachefrist abwarten und einen normalen Skriptaufruf prüfen. Ein veralteter Pfad kann den Start von PHP in diesem Verzeichnis verhindern. Eine Anzeige im WordPress-Backend kann die aktive PHP-Konfiguration anderer Prozesse nicht bestätigen.
