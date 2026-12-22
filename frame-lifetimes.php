@@ -83,6 +83,7 @@ function inspect_child_frame(string $url, string $html, array &$result): void {
 function render_frame_lifetimes(): void {
     render_frame_browser();
     $scan = get_option('kvc_frame_html', []);
+    render_player_reference($scan);
     render_client_result($scan);
     $rows = $scan['lifetimes'] ?? [];
     $labels = ['document' => 'HTTP · Frame', 'child' => 'HTTP · Unterframe', 'script' => 'HTTP · Skript',

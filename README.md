@@ -2,7 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 1.6.0 für Webhosting
+## Version 1.7.0 für Webhosting
+
+**[YouTube und Vimeo im Chrome-Test](SETUP.md#player-referenz)** zeigt im Healthcheck und Katalog die gemessenen Restlaufzeiten aus isolierten Testprofilen. Die erste Messung liegt lokal bei. Optional gleicht WordPress neue Referenzwerte von GitHub ab. Die Daten sagen nichts über individuelle Besucher aus.
 
 **Im Browser sichtbare Domain-Cookies** zeigt die Restlaufzeit von Cookies, die für Hauptseite und Frame unter einer gemeinsamen Domain zugänglich sind. Dazu ist nach Einwilligung kein Melde-Skript im Frame nötig. Der Bericht beweist keine Urheberschaft. Cookies unabhängiger Drittanbieter bleiben isoliert. [Messverfahren und Grenzen](SETUP.md#gemeinsame-domain-cookies)
 
@@ -26,7 +28,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.6.0/kuesten-consent-1.6.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.7.0/kuesten-consent-1.7.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 

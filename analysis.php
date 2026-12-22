@@ -156,6 +156,7 @@ add_action('admin_post_kvc_export', static function (): void {
         'replay_runs' => get_option('kvc_replay_runs', []),
         'replay' => get_option('kvc_replay_report', []),
         'frame_browser' => frame_browser_rows(),
+        'player_reference' => player_reference(),
         'frame_html' => get_option('kvc_frame_html', []),
         'local_frames' => get_option('kvc_local_frames', []),
         'frame_scan' => get_option('kvc_frame_scan', []),

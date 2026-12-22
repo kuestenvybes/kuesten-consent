@@ -2,10 +2,18 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.6.0/kuesten-consent-1.6.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.7.0/kuesten-consent-1.7.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
+
+### Player-Referenz
+
+Ab 1.7.0 zeigen **Healthcheck** und **Katalog & Laufzeiten** die Tabelle **YouTube und Vimeo · Browser-Referenz**. Das ZIP enthält eine Messung in data/players.json. Eine Markierung zeigt, ob der betreffende Host im letzten Dokumentenscan vorkam. Die Referenz selbst aktiviert keine Dienste und ändert weder Einwilligungen noch veröffentlichte Speicherdauern. Der Analyseexport enthält die Daten unter player_reference.
+
+Der [wöchentliche GitHub-Test](https://github.com/kuestenvybes/kuesten-consent/actions/workflows/players.yml) lädt für jeden Player ein separates frisches Chrome-Profil mit einer synthetischen Hauptseite. Die festen öffentlichen Beispielvideos sind M7lc1UVf-VE (YouTube mit und ohne erweiterten Datenschutz) und 76979871 (Vimeo). Acht Sekunden nach dem Laden prüft der Test über [Playwright](https://playwright.dev/docs/api/class-browsercontext#browser-context-cookies) den Cookiespeicher der drei Anbieterdomains. Er veröffentlicht nur Metadaten, keine Cookie-Werte. Die Sekunden geben die beim Auslesen verbleibende Zeit bis zum gespeicherten Ablauf an. Sitzungscookies haben keinen festen Ablauf. Der Test klickt keine Einwilligung und startet keine Wiedergabe. Spätere Änderungen, Region, individuelle Browsereinstellungen, Anmeldungen und andere Videos können das Ergebnis ändern. Auch ein geladenes Dokument garantiert keinen abspielbaren Player.
+
+**Optionaler Abgleich.** In der Tabelle den Abgleich aktivieren und speichern. WordPress fragt sofort und danach über den täglichen WP-Cron die feste JSON-Datei im Branch player-data bei raw.githubusercontent.com ab. GitHub sieht die Server-IP. Die Anfrage enthält keine Seitenadressen, Video-IDs oder Besucherdaten deiner Installation. Bei gesperrtem Netzwerk, ungültigen oder über 15 Tage alten Daten bleibt der letzte gültige Stand erhalten. Ausschalten entfernt die abgerufene Kopie und verwendet wieder das mitgelieferte Ergebnis. Ohne Abgleich gibt es für diese Funktion keine externen Abrufe durch WordPress.
 
 ### Katalog und Cookie-Laufzeiten
 
