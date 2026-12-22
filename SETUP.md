@@ -2,14 +2,32 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.9.0/kuesten-consent-1.9.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.10.0/kuesten-consent-1.10.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
 
+### Automatische Schutzwahl
+
+1. **Einstellungen → Küsten Consent → Healthcheck → cURL im Webhosting → Automatische Zuordnung und cURL-Schutz** aufrufen. Die reguläre Analyse bewertet die Plugins bereits ohne Freigabe. Quellcodehinweise sind keine Nachweise für tatsächlich versendete Daten.
+2. **Schutz nach jeder Analyse automatisch auswählen und aktivieren** einmal einschalten und **Schutz speichern** wählen. Bestehende manuelle Zuordnungen bleiben bestehen. Neue Plugins stehen auf „Automatisch entscheiden“. Die Anwendung ist bei der Installation aus, weil sie eine Startdatei anlegen und die Ausführung fremder Plugins beeinflussen kann.
+3. Im Healthcheck nach Abschluss der Analyse den Status je Plugin kontrollieren. WP-Cron startet die Analyse täglich und nach Änderungen an Plugins. „Normal laden“ nimmt ein Plugin von der automatischen Zuordnung aus. Die allgemeine Hintergrundoption „Automatik aus“ unterbindet die selektive Namespace-Prüfung. Bei der älteren manuellen Option „Einzelaufrufe in erkannten Namespaces vor Versand prüfen“ gelten weiterhin die umfassenderen Eingriffe des Einzeladapters. Für den selektiven Betrieb „Globale Handles“ als Hintergrundoption verwenden.
+4. Zum Ausschalten das Häkchen entfernen und speichern. Manuelle Einzelzuordnungen gelten weiter. Wenn keine Startregeln mehr bestehen, entfernt Küsten Consent die eigene unveränderte Startdatei.
+
+| Automatische Auswahl | Bedingung und Reichweite |
+| --- | --- |
+| Startschutz | Eindeutiges Profil, vollständiger Scan, passender Pluginpfad und PHP-Dateistand, keine von aktiven Plugins deklarierte Abhängigkeit. In 1.10.0 sind GA Google Analytics 20261112 und Hotjar 1.0.16 hinterlegt. |
+| Einzelprüfung | Eindeutiger PHP-Namespace mit passender Fundstelle und Messhinweis. Bis zu 40 unqualifizierte curl_exec-Aufrufe in unterschiedlichen Namespaces können ab init kontrolliert werden. Die Automatik prüft den ursprünglichen Zielpfad und die Einwilligung für unterstützte Analytics-, Matomo-, Meta-, TikTok- oder Clarity-Messziele. Sie lässt die ursprünglichen Weiterleitungsoptionen unverändert. |
+| Prüfung offen | Unter anderem unbekannter Versionsstand, deklarierte Abhängigkeit, Scanlimit, Namenskonflikt oder kein kontrollierbarer Aufruf. Hier erfolgt keine automatische Startsperre. |
+| Normaler Start | Kein passender Messhinweis oder ausdrückliche Ausnahme. Die bisherigen WordPress- und Browserregeln sind unabhängig davon wirksam. |
+
+Details und Grenzen stehen im [Prüfbericht](https://github.com/kuestenvybes/kuesten-consent/blob/v1.10.0/PRUEFBERICHT-1.10.0.md). Nach einem Update können frühere Zuordnungen wegfallen. Bis zur Neubewertung können direkte Übertragungen möglich sein. Manuell installierte Dateien außerhalb der WordPress-Updateverwaltung werden erst beim nächsten Scan berücksichtigt.
+
+**Entwicklungstest der Automatik.** Für eine isolierte Installation wie unten die Testdatei kvc-curl-demo.php stattdessen als wp-content/plugins/ga-google-analytics/fixture.php ablegen. Das Verzeichnis muss vorher frei sein. Beide Testplugins aktivieren. Nur die automatische Schutzwahl aktivieren, keine Einzelzuordnungen vornehmen. wp eval-file tests/fixtures/auto-scan.php ergänzt für den Scanprozess eine Signatur für das Testplugin. Danach den lokalen Empfängertest wie unten ausführen. wp eval-file tests/guard-plan.php prüft die Entscheidung getrennt. KVC_REFERENCE_DIR kann auf ein Verzeichnis mit entpackten Originalpaketen der drei im Prüfbericht angegebenen Versionen zeigen.
+
 ### Direkte cURL-Aufrufe sperren
 
-**Eigenständiges Tracking-Plugin.** Unter Einstellungen → Küsten Consent → Healthcheck → cURL im Webhosting → Startschutz für reine Tracking-Plugins das aktive Plugin dem vollständigen optionalen Dienstprofil zuordnen und speichern. Der Dienst erscheint auch dann im Dialog, wenn das zugehörige Plugin zurückgehalten wird. Das Sperrprotokoll zeigt den Kanal „Plugin-Start“. Der Eintrag besagt, dass ein Plugin ausgelassen wurde. Er zählt keine einzelnen Übertragungen.
+**Eigenständiges Tracking-Plugin.** Unter Einstellungen → Küsten Consent → Healthcheck → cURL im Webhosting → Automatische Zuordnung und cURL-Schutz das aktive Plugin dem vollständigen optionalen Dienstprofil zuordnen und speichern. Der Dienst erscheint auch dann im Dialog, wenn das zugehörige Plugin zurückgehalten wird. Das Sperrprotokoll zeigt den Kanal „Plugin-Start“. Der Eintrag besagt, dass ein Plugin ausgelassen wurde. Er zählt keine einzelnen Übertragungen.
 
 Die Zuordnung ist eine Entscheidung über das gesamte Plugin. Nur für eigenständige, optionale Plugins mit einem Zweck verwenden. Nicht für Abhängigkeiten, Warenkorb, Zahlung, Sicherheit oder eine Kombination mehrerer Zwecke einsetzen. Ohne Besuchereinwilligung fehlen auch deren Shortcodes, Adminseiten, REST-Endpunkte und Hintergrundaufgaben. Backend-, AJAX- und Cron-Anfragen ohne gültigen Beleg sind eingeschlossen. Beim Speichern einer Auswahl werden zugeordnete Plugins auch mit dem bisherigen Beleg zurückgehalten.
 

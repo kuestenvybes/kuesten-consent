@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 1.9.0
+ * Version: 1.10.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -21,6 +21,7 @@ require_once __DIR__ . '/lifetimes.php';
 require_once __DIR__ . '/directory.php';
 require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/gate.php';
+require_once __DIR__ . '/auto-guard.php';
 require_once __DIR__ . '/enforcement.php';
 require_once __DIR__ . '/html.php';
 require_once __DIR__ . '/interface.php';
@@ -49,7 +50,7 @@ register_activation_hook(__FILE__, static function (): void {
     if (gate_map() && !gate_install()) wp_die('Startschutz konnte nicht wiederhergestellt werden. Dateirechte prüfen.');
 });
 
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 

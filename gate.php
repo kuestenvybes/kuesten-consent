@@ -83,19 +83,30 @@ add_action('admin_post_kvc_gate', static function (): void {
     $candidates = gate_candidates();
     if (!is_array($items) || array_diff_key($candidates, $items) || empty($_POST['complete'])) wp_die('Formular unvollständig. Bitte neu laden.');
     $map = [];
+    $enabled = !empty($_POST['automatic']);
     foreach ($candidates as $key => $file) {
         $id = $items[$key];
-        if ($id === '') continue;
+        if ($id === '@auto') continue;
+        if ($id === '') {
+            $map[$file] = '';
+            continue;
+        }
         if (!is_string($id) || !isset(services()[$id]) || services()[$id]['essential'] || !services()[$id]['duration']) {
             wp_die('Nur vollständige optionale Dienstprofile können zugeordnet werden.');
         }
         $map[$file] = $id;
     }
-    if ($map && !gate_install()) wp_die('Startschutz nicht eingerichtet. Pluginverzeichnis, Dateirechte und vorhandene Startdatei prüfen. Die bisherige Zuordnung bleibt erhalten.');
-    if ($map) update_option('kvc_plugin_gate', $map, false);
-    else delete_option('kvc_plugin_gate');
-    if (gate_map() !== $map) wp_die('Zuordnungen konnten nicht gespeichert werden.');
-    if (!$map) gate_remove();
+    $prefs = ['enabled'=>$enabled, 'overrides'=>$map];
+    $previous = guard_preferences();
+    update_option('kvc_guard_preferences', $prefs, false);
+    if (guard_preferences() !== $prefs) wp_die('Auswahl konnte nicht gespeichert werden.');
+    sync_guard_plan();
+    if (!empty(get_option('kvc_guard_plan')['error'])) {
+        update_option('kvc_guard_preferences', $previous, false);
+        sync_guard_plan();
+        wp_die('Startschutz nicht eingerichtet. Pluginverzeichnis, Dateirechte und vorhandene Startdatei prüfen.');
+    }
+    if ($enabled && !wp_next_scheduled('kvc_continue')) wp_schedule_single_event(time() + 10, 'kvc_continue');
     wp_safe_redirect(admin_url('options-general.php?page=kuesten-consent#kvc-gate'));
     exit;
 });
@@ -107,6 +118,8 @@ function render_gate(): void {
     }
     if (!current_user_can('install_plugins')) return;
     $map = gate_map();
+    $prefs = guard_preferences();
+    $report = get_option('kvc_guard_plan', []);
     $sources = get_option('kvc_sources', []);
     $candidates = gate_candidates();
     $missing = array_diff_key($map, array_flip($candidates));
@@ -114,8 +127,10 @@ function render_gate(): void {
     uasort($profiles, static fn($a,$b) => strcasecmp($a['name'],$b['name']));
     ?>
     <div id="kvc-gate">
-    <h3>Startschutz für reine Tracking-Plugins</h3>
-    <p><strong><?php echo !$map ? 'Keine Zuordnung' : (gate_owned() && !empty($GLOBALS['kvc_gate_applied']) ?
+    <h3>Automatische Zuordnung und cURL-Schutz</h3>
+    <p>Die Analyse ordnet Plugins nach Katalog und Quellcode zu. Nur geprüfte PHP-Dateistände reiner Tracking-Plugins ohne deklarierte Abhängigkeiten erhalten automatischen Startschutz. Sonst werden geeignete Einzelaufrufe geprüft oder zur Prüfung angezeigt.</p>
+    <?php if (!empty($report['error'])) : ?><p><strong>Startschutz konnte nicht aktualisiert werden. Startdatei und Dateirechte prüfen.</strong></p><?php endif; ?>
+    <p><strong><?php echo !$map ? 'Kein ganzer Pluginstart gesperrt' : (gate_owned() && !empty($GLOBALS['kvc_gate_applied']) ?
         'Startschutz aktiv' : 'Startschutz nicht bestätigt – Konfiguration und Dateirechte prüfen'); ?></strong></p>
     <p>Ohne gültige Einwilligung wird das gesamte zugeordnete Plugin beim WordPress-Start ausgelassen. Das erfasst auch globale und parallele cURL-Aufrufe. Es betrifft ebenfalls Adminbereich, AJAX und Hintergrundjobs. Nur eigenständige optionale Plugins mit einem Zweck zuordnen. Keine Shop-, Zahlungs-, Sicherheits- oder Basisplugins auswählen.</p>
     <p>Beim ersten Speichern einer Zuordnung legt Küsten Consent die mitgelieferte Startdatei in wp-content/mu-plugins an. Alle Zuordnungen entfernen und speichern löscht die eigene Startdatei wieder. Die Änderung erfordert eine neue Einwilligung.</p>
@@ -125,21 +140,35 @@ function render_gate(): void {
     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <?php wp_nonce_field('kvc_gate'); ?>
         <input type="hidden" name="action" value="kvc_gate">
-        <?php foreach ($candidates as $key => $file) : ?>
+        <p><label><input type="checkbox" name="automatic" value="1" <?php checked($prefs['enabled']); ?>>
+        Schutz nach jeder Analyse automatisch auswählen und aktivieren</label></p>
+        <p>Manuelle Auswahl hat Vorrang. „Normal laden“ nimmt das Plugin von der automatischen Zuordnung aus. Die allgemeine Hintergrundoption „Automatik aus“ unterbindet die Einzelprüfung. Eine manuelle globale Einzelprüfung bleibt unabhängig davon wirksam.</p>
+        <?php foreach ($candidates as $key => $file) :
+            $row = $report['rows'][$file] ?? [];
+            $choice = $prefs['overrides'][$file] ?? '@auto';
+            $labels = array_map(static fn($id) => services()[$id]['name'] ?? $id, $row['ids'] ?? []);
+            $status = 'Normaler Start';
+            if (isset($map[$file])) $status = gate_owned() && !empty($GLOBALS['kvc_gate_applied']) ? 'Startschutz' : 'Startschutz nicht bestätigt';
+            elseif ($choice === '@auto' && ($row['mode'] ?? '') === 'selective' && $prefs['enabled']) {
+                $status = array_diff($row['names'], array_keys($GLOBALS['kvc_installed_names'] ?? [])) ? 'Einzelprüfung unvollständig' : 'Einzelprüfung registriert';
+            }
+        ?>
             <p><label><strong><?php echo esc_html($file); ?></strong>
             <?php echo esc_html(isset($sources['Plugin · ' . $file]) ? ' · ' . (int) $sources['Plugin · ' . $file]['calls'] . ' cURL-Fundstellen' : ' · Scan ausstehend'); ?><br>
+            <?php echo esc_html(implode(' · ', array_filter([$status, implode(', ', $labels), $row['reason'] ?? 'Analyse ausstehend']))); ?><br>
             <select name="mapping[<?php echo esc_attr($key); ?>]">
-                <option value="">Normal laden</option>
+                <option value="@auto" <?php selected($choice, '@auto'); ?>>Automatisch entscheiden</option>
+                <option value="" <?php selected($choice, ''); ?>>Normal laden</option>
                 <?php if (isset($map[$file]) && !isset($profiles[$map[$file]])) : ?>
                     <option selected value="!">Dienst fehlt – gesperrt, bitte neu zuordnen</option>
                 <?php endif; ?>
                 <?php foreach ($profiles as $id=>$row) : ?>
-                    <option value="<?php echo esc_attr($id); ?>" <?php selected($map[$file] ?? '', $id); ?>><?php echo esc_html($row['name']); ?></option>
+                    <option value="<?php echo esc_attr($id); ?>" <?php selected($choice, $id); ?>><?php echo esc_html($row['name']); ?></option>
                 <?php endforeach; ?>
             </select></label></p>
         <?php endforeach; ?>
         <input type="hidden" name="complete" value="1">
-        <button type="submit" class="button button-primary">Startschutz speichern</button>
+        <button type="submit" class="button button-primary">Schutz speichern</button>
     </form>
     </div>
     <?php

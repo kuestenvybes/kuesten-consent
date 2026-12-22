@@ -37,6 +37,7 @@ function find_curl_calls(string $code, string $relative, array &$result): void {
                 $result['declared'][$namespace][$name] = true;
             } elseif (count($result['probes'] ?? []) < 60) {
                 $result['probes'][$namespace][$name] = true;
+                if ($name === 'curl_exec') $result['file_names'][$namespace] = true;
             }
         }
         if ($token->text === '{' || $token->text === '}') {

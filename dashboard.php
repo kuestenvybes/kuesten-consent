@@ -34,6 +34,10 @@ function checks(): array {
             ($state ? 'Letzter Lauf am ' . wp_date('d.m.Y H:i', $state['time']) : 'Wartet auf den ersten Lauf.') :
             'Zeitplan und letzte Meldung unter „Dynamische Frames rund um die Uhr“ prüfen.'];
     }
+    $guard = get_option('kvc_guard_plan', []);
+    $open = array_filter($guard['rows'] ?? [], static fn($row, $file) =>
+        $row['mode'] === 'review' && !isset(guard_preferences()['overrides'][$file]), ARRAY_FILTER_USE_BOTH);
+    $incomplete = array_diff(array_keys($guard['names'] ?? []), array_keys($GLOBALS['kvc_installed_names'] ?? []));
     return [
         ['Inhaltsanalyse', $recent && !get_option('kvc_error') && !$job,
             get_option('kvc_error') ? 'Datenbankabfrage fehlgeschlagen. Scan erneut starten.' :
@@ -47,6 +51,10 @@ function checks(): array {
         ['Browser-Speicher', empty($data['storage']), empty($data['storage']) ? 'Keine Hinweise im Inline-Code.' :
             'Verwendung im Browser prüfen · ' . implode(', ', array_keys($data['storage']))],
         ['Einwilligungsregister', (bool) get_option('kvc_schema'), get_option('kvc_schema') ? 'Register eingerichtet · ' . retention_label(register_days()) . ' Aufbewahrung' : 'Datenbankeinrichtung prüfen.'],
+        ['Automatische Zuordnung', $guard && empty($guard['error']) && !$incomplete && !$open,
+            !empty($guard['error']) ? 'Aktualisierung fehlgeschlagen. Dateirechte prüfen.' :
+            (!$guard ? 'Analyse ausstehend.' : sprintf('%s · %d Plugins prüfen · %d Einzelprüfungen nicht registriert',
+                guard_preferences()['enabled'] ? 'Automatik aktiviert' : 'Nur Bewertung', count($open), count($incomplete)))],
         ['Plugin-Startschutz', !gate_map() || (gate_owned() && !empty($GLOBALS['kvc_gate_applied'])),
             !gate_map() ? 'Keine optionalen Plugins zugeordnet.' : (gate_owned() && !empty($GLOBALS['kvc_gate_applied'])
                 ? 'Startfilter geladen. Zuordnungen unter cURL im Webhosting prüfen.'

@@ -349,6 +349,7 @@ add_action('admin_post_kvc_reset_inventory', static function (): void {
         delete_option('kvc_' . $channel);
     }
     delete_option('kvc_sources');
+    if (!wp_next_scheduled('kvc_continue')) wp_schedule_single_event(time() + 10, 'kvc_continue');
     delete_option('kvc_cloud_pairs');
     delete_option('kvc_cloud_state');
     delete_option('kvc_replay_report');

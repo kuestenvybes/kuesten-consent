@@ -57,6 +57,8 @@ function curl_exec(\CurlHandle $handle): string|bool {
         if (\Kueste\Consent\background_mode() === 'guard') {
             return \Kueste\Consent\monitored_curl_exec($handle);
         }
+        $ids = \Kueste\Consent\automatic_names()[strtolower(__NAMESPACE__)] ?? [];
+        if ($ids) return \Kueste\Consent\selective_transfer($handle, $ids);
         return \curl_exec($handle);
     } finally {
         \Kueste\Consent\probe_capture($handle);
@@ -104,7 +106,9 @@ add_action('init', static function (): void {
         $key = 'handles';
         $mode = 'handles';
     }
-    $auto = $mode === 'guard' || ($mode === 'all' && !curl_observer());
+    $names = automatic_names();
+    $general = $mode === 'guard' || ($mode === 'all' && !curl_observer());
+    $auto = $general || $names;
     if ($auto || $key !== 'handles') {
         $candidates = probe_candidates();
         if ($key !== 'handles') {
@@ -117,6 +121,9 @@ add_action('init', static function (): void {
         }
         if ($auto) {
             $installed = 0;
+            if (!$general) {
+                $candidates = array_filter($candidates, static fn($c) => $c[1] === 'curl_exec' && isset($names[strtolower($c[0])]));
+            }
             if ($mode === 'guard') {
                 $candidates = array_filter($candidates, static fn($c) => $c[1] === 'curl_exec'
                     && strcasecmp($c[0], __NAMESPACE__) !== 0);
@@ -124,6 +131,7 @@ add_action('init', static function (): void {
             foreach (array_slice($candidates, 0, 40) as $candidate) {
                 if (install_probe(...$candidate)) {
                     ++$installed;
+                    if ($candidate[1] === 'curl_exec') $GLOBALS['kvc_installed_names'][strtolower($candidate[0])] = true;
                 }
             }
             add_filter('kvc_installed_probes', static fn() => $installed);

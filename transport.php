@@ -150,6 +150,7 @@ function scan_curl_component(string $source): array {
         $result['skipped']++;
         return $result;
     }
+    $digests = [];
     $bytes = 0;
     $entries = 0;
     try {
@@ -162,7 +163,11 @@ function scan_curl_component(string $source): array {
                 ++$result['skipped'];
                 break;
             }
-            if ($file->isLink() || !$file->isFile() || strtolower($file->getExtension()) !== 'php') {
+            if ($file->isLink()) {
+                ++$result['skipped'];
+                continue;
+            }
+            if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
                 continue;
             }
             if (!$file->isReadable() || $file->getSize() > 1048576) {
@@ -177,11 +182,21 @@ function scan_curl_component(string $source): array {
             ++$result['files'];
             $bytes += strlen($code);
             $relative = is_dir($source) ? substr($file->getPathname(), strlen($source) + 1) : basename($source);
+            $digests[$relative] = hash('sha256', $code);
+            $signals = guard_signals($code);
+            $result['signals'] = ($result['signals'] ?? []) + $signals;
+            $result['file_names'] = [];
             find_curl_calls($code, $relative, $result);
+            if ($signals) $result['guard_names'] = ($result['guard_names'] ?? []) + $result['file_names'];
+            unset($result['file_names']);
         }
     } catch (\RuntimeException $error) {
         ++$result['skipped'];
     }
+    ksort($digests, SORT_STRING);
+    $ctx = hash_init('sha256');
+    foreach ($digests as $file=>$digest) hash_update($ctx, $file . ':' . $digest . "\n");
+    $result['php_digest'] = hash_final($ctx);
     return $result;
 }
 
@@ -200,6 +215,7 @@ function scan_curl_batch(array &$job): bool {
         return true;
     }
     update_option('kvc_sources', array_intersect_key($job['components'], $sources), false);
+    sync_guard_plan();
     unset($job['components']);
     return false;
 }
