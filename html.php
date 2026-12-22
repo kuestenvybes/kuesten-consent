@@ -148,6 +148,17 @@ function filter_html(string $html): array {
                 }
             }
             $source = (string) $tags->get_attribute('src');
+            $owner = match (script_group($tags)) {
+                'wpforms-analytics'=>'wpforms-stats',
+                'cartflows-cart-abandonment-tracking'=>'cart-recovery',
+                default=>null,
+            };
+            if ($tags->get_attribute('id') === 'independent-analytics-script' ||
+                (str_contains($text,'iawp/search') && str_contains($text,'sendRequest('))) $owner = 'iawp';
+            if ($owner) $direct[$owner] = $matched[$owner] = true;
+            if (str_contains($source,'/insta-gallery/')) {
+                $confirmed['instagram-api'] = $confirmed['instagram-media'] = true;
+            }
             if (preg_match('~/(?:sourcebuster/[^/?]+|order-attribution(?:\.min)?)\.js(?:[?#]|$)~i', $source) ||
                 in_array(script_group($tags), ['sourcebuster', 'wc-order-attribution'], true)) {
                 $direct['wc-attribution'] = $matched['wc-attribution'] = true;

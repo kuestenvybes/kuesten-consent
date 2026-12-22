@@ -28,7 +28,7 @@ function record_blocks(array $events): void {
     $old = get_option('kvc_blocks', []);
     $updates = [];
     foreach ($events as $key) {
-        if (!is_string($key) || !preg_match('/^(html|http|curl|gate|header|cookie|request|policy|worker)\|([a-z0-9_-]{1,80})$/D', $key, $m)) continue;
+        if (!is_string($key) || !preg_match('/^(html|http|curl|gate|header|cookie|request|policy|worker|endpoint)\|([a-z0-9_-]{1,80})$/D', $key, $m)) continue;
         if ($m[2] !== 'unknown' && !isset(services()[$m[2]])) continue;
         if (($old[$key] ?? 0) < time() - 60) $updates[$key] = time();
     }
@@ -51,7 +51,7 @@ function resource_rules(string $url, array &$unknown, bool $hint = false): array
 }
 
 function render_enforcement(): void {
-    $channels = ['html'=>'HTML', 'http'=>'WordPress HTTP', 'curl'=>'cURL-Adapter', 'gate'=>'Plugin-Start', 'header'=>'Set-Cookie',
+    $channels = ['endpoint'=>'Lokale Verarbeitung','html'=>'HTML', 'http'=>'WordPress HTTP', 'curl'=>'cURL-Adapter', 'gate'=>'Plugin-Start', 'header'=>'Set-Cookie',
         'cookie'=>'Browser-Cookie', 'request'=>'Browser-Anfrage', 'policy'=>'Browser-Richtlinie', 'worker'=>'Worker / Stream'];
     $rows = recent_blocks();
     arsort($rows);
@@ -61,7 +61,8 @@ function render_enforcement(): void {
         <h2>Wirksamkeit der Sperren</h2>
         <p id="kvc-check-result" role="status">Browser-Selbsttest ausstehend</p>
         <p>Der Test verwendet lokale Testregeln in einem separaten Frame. Er prüft keine Live-Seiten oder direkten cURL-Aufrufe fremder Plugins.</p>
-        <script defer src="<?php echo esc_url(plugins_url('assets/enforcement.js', __FILE__) . '?ver=' . VERSION); ?>" data-runtime="<?php echo esc_url($runtime); ?>"></script>
+        <script defer src="<?php echo esc_url(plugins_url('assets/enforcement.js', __FILE__) . '?ver=' . VERSION); ?>" data-local="<?php echo esc_attr(wp_json_encode([local_paths(),local_actions()])); ?>" data-runtime="<?php echo esc_url($runtime); ?>"></script>
+        <?php render_local_checks($rows); ?>
         <h3>Letzte Sperren</h3>
         <p>Je Dienst und Kanal, auf eine Meldung pro Minute begrenzt. Browserberichte sind ungeprüft. Unbekannte externe Ressourcen unter „Dienste &amp; Einstellungen“ zuordnen. Direkte Aufrufe bereits geladener Plugins sind nur über passende Schnittstellen kontrollierbar.</p>
         <?php if (!$rows) : ?><p>Keine Sperren in den letzten 30 Tagen gemeldet.</p>

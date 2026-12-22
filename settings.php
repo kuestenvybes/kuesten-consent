@@ -51,7 +51,7 @@ function inventory(): array {
 function active_services(array $observed): array {
     $services = services();
     $gated = array_intersect_key(gate_map(), array_flip((array) get_option('active_plugins', [])));
-    return array_intersect_key($services, array_fill_keys(array_values($gated), true) + $observed + array_diff_key(settings()['custom'], catalog()));
+    return array_intersect_key($services, array_fill_keys(array_values($gated), true) + local_integrations() + $observed + array_diff_key(settings()['custom'], catalog()));
 }
 
 function validate_settings($input): array {

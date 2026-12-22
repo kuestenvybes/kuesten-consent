@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.11.1/kuesten-consent-1.11.1.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.12.0/kuesten-consent-1.12.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -320,3 +320,20 @@ Wenn beide PHP-Erweiterungen verfügbar sind, verwendet das Plugin bevorzugt kvc
 ## Rückbau
 
 Die lokale Browser-Erweiterung in der Erweiterungsverwaltung entfernen. Bei Nutzung des Workers den Browserdienst oder Zeitplan stoppen und den Schlüssel aus beiden Umgebungen entfernen. Bei Bedarf die PHP-Erweiterung deaktivieren und PHP-Prozesse neu laden. Die WordPress-Deinstallation mit eingeschalteter Datenlöschung entfernt auch gespeicherte Frame-Berichte und cURL-Zuordnungen. Separat installierte Systemkomponenten werden vom Hosting verwaltet.
+
+
+## Lokale Messungen
+
+Ab Version 1.12.0 sind die integrierten Regeln ohne Einrichtung eines MU-Plugins aktiv. Nach einem Update den HTML- und CDN-Cache leeren. Neue optionale Dienste bleiben bei vorhandener Entscheidung gesperrt. Besucher können sie über das Symbol einzeln freigeben. Bei geänderten Datenschutzhinweisen den Informationsstand im Backend anpassen.
+
+| Funktion | Kontrollierte Wege |
+|---|---|
+| Independent Analytics | Skript, REST-Seitenaufrufe, Klickaufrufe im Browser, ausgewählte WooCommerce-Zuordnungen |
+| WPForms Analytics | Analyseskript, AJAX-Snapshots und Statistik beim Formularversand |
+| Warenkorbwiederherstellung | CartFlows-Tracking-Skript, Speicheraktion und Zuordnungscookie |
+| MailPoet | Cookie-Tracking auf der Website. Eine deaktivierte MailPoet-Einstellung bleibt vorrangig. Die Newsletter-Anmeldung wird separat verarbeitet. |
+| Instagram | Besucherbezogene Feed-Abfragen über QuadLayers und die WordPress-HTTP-API sowie getrennte Freigabe externer Medien |
+
+Die automatische Erkennung nutzt beobachtete Skripte und aktive Schnittstellen. Bei unbekannten lokalen Messpfaden und AJAX-Aktionen erscheinen nur allgemeine Hinweise, keine Formularwerte. Der Healthcheck trennt simulierte Regeln, beobachtete Sperren und unvollständige Scans. Der tägliche WordPress-Cron prüft lokale Zuordnungen. Beim Öffnen des Healthchecks führt der Browser zusätzliche Tests mit simuliertem Versand aus. Große Komponenten werden einmal pro Scan mit erweitertem Limit erneut geprüft. Übersprungene Dateien bleiben sichtbar.
+
+Direkte Anfragen an eigenständige PHP-Dateien wie iawp-click-endpoint.php laufen außerhalb von WordPress. Die Browserregeln schützen die eingebundene Seite. Für eine serverseitige Sperre solcher Direktaufrufe ist eine Integration im Zielskript oder Webserver erforderlich. Serverseitige Hintergrundaufgaben, Zugriffe anderer HTTP-Clients und Newsletter-Öffnungen in Mailprogrammen sind nicht vollständig kontrollierbar. Der Widerruf stoppt künftige erfasste Messungen. Er löscht keine vorhandenen Fremddaten und storniert keine bereits geplanten E-Mails. Vor dem Einsatz Speicherfristen und die separate Erlaubnis für Erinnerungsmails prüfen.

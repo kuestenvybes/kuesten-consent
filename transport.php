@@ -5,6 +5,7 @@ defined('ABSPATH') || exit;
 
 // Only unambiguous endpoints qualify for service-level blocking.
 function measurement_service(string $host, string $path, string $query = ''): ?string {
+    if ($host === wp_parse_url(home_url(), PHP_URL_HOST) && ($local = local_match($path,$query))) return $local;
     if (preg_match('~^/(?:debug/)?(?:mp/|g/|j/)?(?:collect|batch)/?$~', $path) &&
         (host_matches($host, 'google-analytics.com') ||
         preg_match('~(?:^|&)(?:tid|measurement_id)=G-[a-z0-9]+(?:&|$)~i', $query))) {
@@ -156,7 +157,7 @@ function curl_sources(): array {
 }
 
 // Keep absolute paths and source excerpts out of persistent storage.
-function scan_curl_component(string $source): array {
+function scan_curl_component(string $source, bool $retry = false): array {
     $result = ['files' => 0, 'hits' => 0, 'calls' => 0, 'locations' => [], 'skipped' => 0, 'hosts' => []];
     if (!is_readable($source)) {
         $result['skipped']++;
@@ -171,7 +172,7 @@ function scan_curl_component(string $source): array {
             \RecursiveIteratorIterator::LEAVES_ONLY, \RecursiveIteratorIterator::CATCH_GET_CHILD
         ) : [new \SplFileInfo($source)];
         foreach ($files as $file) {
-            if (++$entries > 10000 || $result['files'] >= 2500 || $bytes >= 24000000) {
+            if (++$entries > ($retry ? 50000 : 10000) || $result['files'] >= ($retry ? 12000 : 2500) || $bytes >= ($retry ? 96000000 : 24000000)) {
                 ++$result['skipped'];
                 break;
             }
@@ -182,12 +183,13 @@ function scan_curl_component(string $source): array {
             if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
                 continue;
             }
-            if (!$file->isReadable() || $file->getSize() > 1048576) {
+            if (!$file->isReadable() || $file->getSize() > ($retry ? 8388608 : 1048576)) {
                 ++$result['skipped'];
                 continue;
             }
-            $code = @file_get_contents($file->getPathname(), false, null, 0, 1048576);
-            if ($code === false) {
+            $code = @file_get_contents($file->getPathname(), false, null, 0, $retry ? 8388608 : 1048576);
+            if ($code === false || strlen($code) !== $file->getSize() ||
+                (strlen($code) > 1048576 && stripos($code,'curl_') !== false)) {
                 ++$result['skipped'];
                 continue;
             }
@@ -224,6 +226,15 @@ function scan_curl_batch(array &$job): bool {
         }
     }
     if (array_diff_key($sources, $job['components'])) {
+        return true;
+    }
+    // Retry one partial source per scheduled turn. Keep any remaining gaps visible.
+    foreach ($sources as $name=>$source) {
+        $prior = $job['components'][$name];
+        if (empty($prior['skipped']) || isset($prior['retry_at'])) continue;
+        $retry = scan_curl_component($source, true);
+        $retry['retry_at'] = time();
+        $job['components'][$name] = $retry;
         return true;
     }
     update_option('kvc_sources', array_intersect_key($job['components'], $sources), false);

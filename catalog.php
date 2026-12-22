@@ -49,7 +49,7 @@ function catalog(): array {
             ['essential' => false, 'duration' => $storage[$id] ?? '', 'recipients' => $provider];
     }
     $catalog['gravatar-images']['recipients'] = 'Aut O’Mattic A8C Ireland Ltd. und Automattic Inc.';
-    return $cache = $catalog + extra_profiles();
+    return $cache = $catalog + local_profiles() + extra_profiles();
 }
 
 function plugin_hints(array $services): array {

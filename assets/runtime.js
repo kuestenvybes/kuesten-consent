@@ -70,7 +70,7 @@
         }
     }
 
-    function denied(input, frame = false) {
+    function denied(input, frame = false, body = null) {
         let url;
         try {
             url = new URL(input instanceof Request ? input.url : input, document.baseURI);
@@ -83,6 +83,29 @@
         const external = host !== location.hostname || url.port !== location.port ||
             (location.protocol === 'https:' && ['http:', 'ws:'].includes(url.protocol));
         const matched = [];
+        if (config.paths && url.origin === (config.selfTest ? new URL(document.baseURI).origin : location.origin)) {
+            let route = url.searchParams.get('rest_route') || path;
+            try { route = decodeURIComponent(route); } catch {}
+            route = route.replace(/\/+$/, '');
+            let local = Object.entries(config.paths).find(([suffix]) => route.endsWith(suffix))?.[1];
+            if (path.endsWith('/admin-ajax.php')) {
+                const params = typeof body === 'string' ? new URLSearchParams(body) : body;
+                const action = params?.get?.('action') || url.searchParams.get('action');
+                if (action && Object.hasOwn(config.actions,action)) local = config.actions[action];
+                else if (typeof action === 'string' && /(?:^|_)(?:tracking|analytics|telemetry|pixel|beacon|stats)(?:_|$)/i.test(action))
+                    report(host,'','local-ajax');
+            }
+            if (!local && /\/(?:collect|pixel|beacon|analytics|telemetry|track|tracking|capture|events?|stats)\/?$/i.test(route))
+                report(host,'','local-path');
+            if (local) {
+                report(host, local, 'local');
+                if (!config.rules[local]?.allowed) {
+                    logBlock('request',local);
+                    return true;
+                }
+                return false;
+            }
+        }
         const evidence = new Map();
         for (const [id, service] of rules) {
             for (const rule of service.hosts) {
@@ -376,7 +399,8 @@
                     throw new DOMException('Dienst gesperrt','SecurityError');
                 }
                 const instance = Reflect.construct(Target, args, newTarget);
-                if (running.size < 256) running.add(instance);
+                targetsXHR.set(this, String(url));
+        if (running.size < 256) running.add(instance);
                 instance.addEventListener('close', () => running.delete(instance), {once:true});
                 return instance;
             }
@@ -406,23 +430,33 @@
         }
     });
     window.fetch = function (resource, options) {
-        if (denied(resource)) return Promise.reject(new TypeError('Küsten Consent: Dienst gesperrt'));
+        if (denied(resource, false, options?.body)) return Promise.reject(new TypeError('Küsten Consent: Dienst gesperrt'));
         if (resource === config.endpoint && options?.body instanceof URLSearchParams &&
             options.body.get('action') === 'kvc_record') return nativeFetch(resource, options);
         const signal = options?.signal || resource?.signal;
         const combined = signal && AbortSignal.any ? AbortSignal.any([signal,inFlight.signal]) : signal || inFlight.signal;
         return nativeFetch(resource, {...options, signal:combined});
     };
+    const targetsXHR = new WeakMap();
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (body) {
+        if (body && targetsXHR.has(this) && denied(targetsXHR.get(this),false,body)) {
+            running.delete(this);
+            throw new DOMException('Dienst gesperrt','SecurityError');
+        }
+        return send.apply(this, arguments);
+    };
     const open = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url, ...rest) {
         if (denied(url)) throw new DOMException('Dienst gesperrt', 'SecurityError');
+        targetsXHR.set(this, String(url));
         if (running.size < 256) running.add(this);
         this.addEventListener('loadend', () => running.delete(this), {once:true});
         return open.call(this, method, url, ...rest);
     };
     if (navigator.sendBeacon) {
         const beacon = navigator.sendBeacon.bind(navigator);
-        navigator.sendBeacon = (url, data) => !denied(url) && beacon(url, data);
+        navigator.sendBeacon = (url, data) => !denied(url,false,data) && beacon(url, data);
     }
 
     const attributes = {

@@ -33,6 +33,26 @@ try {
         }
         assert.equal(await page.locator('#kvc-interface dialog').isVisible(),stage==='initial',stage);
         assert.equal(await page.evaluate(()=>window.requiredWorked),true);
+        if(stage==='reject') {
+            const stopped = await page.evaluate(async ()=>{
+                const endpoint='/wp-admin/admin-ajax.php';
+                const form=new FormData();
+                form.append('action','wpforms_analytics_snapshot');
+                const result=await fetch(endpoint,{method:'POST',body:form}).then(()=>false,()=>true);
+                const x=new XMLHttpRequest();
+                x.open('POST',endpoint);
+                let xhr=false;
+                try {x.send('action=cartflows_save_cart_abandonment_data')} catch(e){xhr=e.name==='SecurityError'}
+                document.cookie='mailpoet_page_view=1; Path=/';
+                return [result,xhr,!navigator.sendBeacon(endpoint,form),!document.cookie.includes('mailpoet_page_view=')];
+            });
+            assert.deepEqual(stopped,[true,true,true,true]);
+            for(const action of ['wpforms_analytics_snapshot','cartflows_save_cart_abandonment_data']) {
+                const response=await context.request.post(root.origin+'/wp-admin/admin-ajax.php',{form:{action}});
+                assert.equal(response.status(),403);
+                assert.equal((await response.json()).data,'kvc_no_consent');
+            }
+        }
         assert.equal(await page.evaluate(()=>!!window.tracked),full);
         const result = await page.evaluate(async () => {
             const ga = 'https://www.google-analytics.com/';
@@ -84,13 +104,17 @@ try {
         console.log(stage, hits.length, 'intercepted requests');
         hits=[];
     }
+    const localRules=await page.evaluate(()=>{
+        const config=JSON.parse(document.querySelector('#kvc-runtime').dataset.config);
+        return JSON.stringify([config.paths,config.actions]).replaceAll('"','&quot;');
+    });
     await page.route(root.origin+'/health-fixture', route => route.fulfill({contentType:'text/html; charset=utf-8',body:
-        '<p id="kvc-check-result"></p><script src="/wp-content/plugins/kuesten-consent/assets/enforcement.js" data-runtime="/wp-content/plugins/kuesten-consent/assets/runtime.js"></script>'}));
+        '<p id="kvc-check-result"></p><script src="/wp-content/plugins/kuesten-consent/assets/enforcement.js" data-local="'+localRules+'" data-runtime="/wp-content/plugins/kuesten-consent/assets/runtime.js"></script>'}));
     await page.goto(root.origin+'/health-fixture');
     await page.waitForFunction(()=>document.querySelector('#kvc-check-result').textContent.length);
     const result=await page.locator('#kvc-check-result').textContent();
     console.log(result);
-    assert.match(result,/(?:7 von 7|6 von 6)/);
+    assert.match(result,/(?:29 von 29|28 von 28)/);
     assert.deepEqual(errors,[]);
     assert.deepEqual(hits,[]);
 } finally { await browser.close(); }

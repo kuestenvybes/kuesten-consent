@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 1.11.1
+ * Version: 1.12.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -16,6 +16,7 @@ defined('ABSPATH') || exit;
 require_once __DIR__ . '/provider-lifetimes.php';
 require_once __DIR__ . '/retention.php';
 require_once __DIR__ . '/profiles.php';
+require_once __DIR__ . '/first-party.php';
 require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/lifetimes.php';
 require_once __DIR__ . '/directory.php';
@@ -51,7 +52,7 @@ register_activation_hook(__FILE__, static function (): void {
     if (gate_map() && !gate_install()) wp_die('Startschutz konnte nicht wiederhergestellt werden. Dateirechte prüfen.');
 });
 
-const VERSION = '1.11.1';
+const VERSION = '1.12.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -82,9 +83,13 @@ function legacy_policy_version(): string {
  * For integrations that set cookies or enqueue assets outside the HTML blocker.
  */
 function allowed(string $id): bool {
+    return permitted_for($id, choices());
+}
+
+function permitted_for(string $id, array $selection): bool {
     $service = services()[$id] ?? null;
     return $service !== null && ($service['essential'] ||
-        ($service['duration'] !== '' && (choices()[$id] ?? false) === true));
+        ($service['duration'] !== '' && ($selection[$id] ?? false) === true));
 }
 
 function start_page(): void {

@@ -2,6 +2,7 @@
 (async () => {
     const output = document.getElementById('kvc-check-result');
     const src = document.currentScript.dataset.runtime;
+    const [paths,actions] = JSON.parse(document.currentScript.dataset.local || '[{},{}]');
     const frame = document.createElement('iframe');
     frame.hidden = true;
     frame.title = 'Lokaler Sperrtest';
@@ -16,9 +17,12 @@
         if (!ok) failed.push(label);
     }
     try {
+        // Never send a simulated visitor event, even if a rule fails.
+        win.fetch = async () => ({ok:true});
+        const local = Object.fromEntries([...Object.values(paths),...Object.values(actions)].map(id=>[id,{hosts:[],allowed:true}]));
         const script = doc.createElement('script');
         script.dataset.config = JSON.stringify({selfTest:true, cookiePrefixes:[], measure:[],
-            rules:{probe:{allowed:false, hosts:['blocked.invalid'], cookies:[key]}}});
+            paths, actions, rules:{...local,probe:{allowed:false, hosts:['blocked.invalid'], cookies:[key]}}});
         script.src = src;
         await new Promise((resolve,reject) => {
             const timer = setTimeout(reject, 5000);
@@ -51,6 +55,15 @@
         const request = new win.XMLHttpRequest();
         try { request.open('GET','https://blocked.invalid/'); } catch {}
         check(request.readyState === 0, 'XMLHttpRequest');
+        const probes = Object.entries(paths).concat(Object.entries(actions)
+            .map(([action,id])=>['/wp-admin/admin-ajax.php?action='+action,id]));
+        for (const grant of [true,false]) {
+            if (!grant) win.dispatchEvent(new win.CustomEvent('kvc:restrict',{detail:{}}));
+            for (const [url,id] of probes) {
+                const sent = await win.fetch(url).then(()=>true,()=>false);
+                check(sent===grant,id+' '+(grant?'Freigabe':'Widerruf'));
+            }
+        }
         output.textContent = (total-failed.length) + ' von ' + total + ' lokalen Prüfungen bestanden.' +
             (failed.length ? ' Prüfen – ' + failed.join(', ') : '') + (win.cookieStore?.set ? '' : ' Cookie Store nicht verfügbar.');
     } catch {

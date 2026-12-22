@@ -2,7 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 1.11.1 für Webhosting
+## Version 1.12.0 für Webhosting
+
+**Lokale Analyse und Shop.** Independent Analytics, WPForms Analytics, Warenkorbwiederherstellung, MailPoet-Website-Tracking und Instagram-Feed werden getrennt gesteuert. Formulare, Kundenkonto und Warenkorb behalten ihre eigenen Funktionen. [Schutz und Grenzen](SETUP.md#lokale-messungen) · [Prüfbericht](PRUEFBERICHT-1.12.0.md)
 
 **Seitenwechsel.** Eine gespeicherte Ablehnung, Zustimmung oder individuelle Auswahl gilt auf allen Seiten derselben Website im selben Browser. Neu erkannte optionale Dienste bleiben gesperrt und können über das Symbol freigegeben werden.
 
@@ -26,7 +28,7 @@ WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligunge
 
 **Katalog & Laufzeiten** zeigt [Messwerte für die 14 Vergleichsprofile](SETUP.md#messstatus-der-14-vergleichsprofile). Der Browser kann nach Einwilligung zugängliche Cookies direkt nach dem Schreiben auslesen. WP-Cron prüft passende öffentliche Anbieterressourcen ohne Besucher-Cookies. Der Anbieter erhält die Server-IP. Browserwerte, HTTP-Vorgaben und Vergleichswerte bleiben getrennt. Bei isolierten Frames oder fehlenden Cookie-Headern kann die tatsächliche Laufzeit unbekannt bleiben.
 
-Unter **Katalog & Laufzeiten** stehen 76 Dienstprofile mit Erkennungsregeln und 2.301 lokale Referenzeinträge aus der [Open Cookie Database](https://github.com/jkwakman/Open-Cookie-Database) zur Verfügung. Referenzen lösen keine Sperren aus. Unbekannte Anbieter erhalten im Bereich **Dienste & Einstellungen** eine begründete Prüfpriorität und bei passenden Signalen einen Kategorievorschlag. Die Auswertung erfordert keinen externen Dienst.
+Unter **Katalog & Laufzeiten** stehen 81 Dienstprofile mit Erkennungsregeln und 2.301 lokale Referenzeinträge aus der [Open Cookie Database](https://github.com/jkwakman/Open-Cookie-Database) zur Verfügung. Referenzen lösen keine Sperren aus. Unbekannte Anbieter erhalten im Bereich **Dienste & Einstellungen** eine begründete Prüfpriorität und bei passenden Signalen einen Kategorievorschlag. Die Auswertung erfordert keinen externen Dienst.
 
 Alle 55 zuvor unvollständigen Profile sind bei erkannter Einbindung ohne manuelle Laufzeitangabe auswählbar. Das Plugin nutzt 17 Anbieterangaben, 24 Einträge der Open Cookie Database und 14 weitere Vergleichswerte. Die Quellen sind im Backend verlinkt. Eindeutige lokale HTTP-Vorgaben ergänzt der tägliche Scan. Eigene Angaben haben Vorrang. Änderungen der angezeigten Speicherdauer führen zur erneuten Einwilligungsabfrage. [Automatik und Grenzen](SETUP.md#katalog-und-cookie-laufzeiten)
 
@@ -38,7 +40,7 @@ Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen 
 
 Bei fehlender gültiger Auswahl und vorhandenen optionalen Diensten erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Bei geändertem Informationsstand wird die Auswahl erneut abgefragt.
 
-[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.11.1/kuesten-consent-1.11.1.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
+[WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.12.0/kuesten-consent-1.12.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 
 ## Einwilligungsregister ab 0.4.0
 

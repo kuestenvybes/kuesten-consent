@@ -42,13 +42,14 @@ function record_channel(string $channel, array $signals): void {
 function denied_server_service(string $url): ?string {
     $host = strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
     $path = (string) wp_parse_url($url, PHP_URL_PATH);
+    if ($host === 'graph.instagram.com' && preg_match('~^/(?:v[\d.]+/)?(?:me|\d+)(?:/|$)~',$path) && !wp_doing_cron() && !(is_admin() && !wp_doing_ajax()) && !allowed('instagram-api')) return 'instagram-api';
     $id = measurement_service($host, $path, (string) wp_parse_url($url, PHP_URL_QUERY));
     if ($id && !allowed($id)) return $id;
     $unknown = [];
     foreach (match_url($url, $unknown) as $candidate => $_) {
         $service = services()[$candidate];
         if (allowed($candidate)) continue;
-        if (!isset(catalog()[$candidate]) || $service['category'] === 'Statistik' ||
+        if (isset(local_profiles()[$candidate]) || !isset(catalog()[$candidate]) || $service['category'] === 'Statistik' ||
             in_array($candidate, ['google-tag-manager','google-ads','meta-pixel','tiktok-pixel','youtube','vimeo','google-fonts'], true)) return $candidate;
     }
     return null;
@@ -120,6 +121,7 @@ function runtime_script(): void {
         'src' => plugins_url('assets/runtime.js', __FILE__) . '?ver=' . VERSION,
         'data-config' => wp_json_encode([
             'protected' => array_values(array_map('constant', array_filter(['AUTH_COOKIE','SECURE_AUTH_COOKIE','LOGGED_IN_COOKIE','TEST_COOKIE','PASS_COOKIE'], 'defined'))),
+            'actions'=>local_actions(), 'paths'=>local_paths(),
             'measure' => $measure, 'cookiePrefixes' => array_values(array_unique($prefixes)), 'rules' => $rules, 'endpoint' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('kvc_runtime'),
             'frameAudit' => current_user_can('manage_options') ? wp_create_nonce('kvc_local_frames') : null,
@@ -172,6 +174,18 @@ function runtime_report(): void {
         }
         if (($item['kind'] ?? '') === 'candidate') {
             $candidates[$host] = '';
+        }
+        if (in_array($item['kind'] ?? '', ['local-path','local-ajax'],true) && $host === wp_parse_url(home_url(), PHP_URL_HOST)) {
+            $hints = get_option('kvc_local_hints',[]);
+            if (($hints[$item['kind']] ?? 0) < time()-HOUR_IN_SECONDS) {
+                $hints[$item['kind']] = time();
+                update_option('kvc_local_hints',$hints,false);
+            }
+            continue;
+        }
+        if (($item['kind'] ?? '') === 'local' && $host === wp_parse_url(home_url(), PHP_URL_HOST) && isset(local_profiles()[$id])) {
+            $seen[$id] = true;
+            continue;
         }
         if (($item['kind'] ?? '') === 'measurement' && in_array($id, ['google-analytics', 'matomo', 'meta-pixel', 'tiktok-pixel'], true)) {
             $seen[$id] = true;
