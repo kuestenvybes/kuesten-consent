@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.5.0/kuesten-consent-1.5.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.6.0/kuesten-consent-1.6.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -77,6 +77,19 @@ Unter **Einstellungen → Küsten Consent → Healthcheck → Hintergrundanalyse
 - Ein offener Backend-Tab prüft fällige Kopien nacheinander. Ohne geeigneten Tab warten sie bis zum nächsten Backend-Aufruf. Nach Erfolg ist dieselbe Kopie frühestens nach 24 Stunden erneut fällig. Eine abgebrochene Prüfung wird nach fünf Minuten, ein gemeldeter Fehler nach einer Stunde erneut versucht. Die Warteschlange wird zwischen Tabs geteilt. Für lange Sitzungen nach Ablauf der WordPress-Anmeldung oder des Sicherheitscodes die Seite erneut öffnen.
 - **Globale Handles** sind standardmäßig aktiviert. **Globale Handles und erkannte Namespaces** ergänzt die automatische Registrierung von bis zu 40 erkannten Funktionen aus der Quellcodeanalyse pro WordPress-Anfrage ab init, auch bei Cronjobs. Nur tatsächlich ausgeführte Codepfade liefern Laufzeitbefunde. Vorab auf einer Testseite prüfen. Bei Konflikten deaktiviert die Konstante `KVC_DISABLE_PROBES` mit dem Wert `true` in wp-config.php die Namespace-Prüfung. Bei aktivem nativem Beobachter oder OpenTelemetry entfällt die automatische Umleitung.
 - Mit **Automatik aus** entfallen automatische Namespace- und Handle-Prüfungen. Die bisherigen WordPress-HTTP-Hooks, optionale native Beobachter und ausdrücklich gestartete Einzeltests arbeiten unabhängig davon. Die Frame-Freigabe lässt sich durch Entfernen des Häkchens widerrufen.
+
+### Gemeinsame Domain-Cookies
+
+Ab 1.6.0 misst Küsten Consent nach Einwilligung direkt im Besucherbrowser die Restlaufzeit eines für Hauptseite und Frame zugänglichen Domain-Cookies. Für diesen Sonderfall braucht der Frame kein Melde-Skript. Das Plugin nutzt ausschließlich Cookies, die die Hauptseite selbst über die [Cookie Store API](https://developer.mozilla.org/en-US/docs/Web/API/CookieStore/getAll) lesen darf.
+
+Ein Beispiel sind eine Hauptseite unter `www.beispiel.de` und ein Frame unter `player.beispiel.de`. Ein vorhandenes Cookie mit `Domain=beispiel.de` und `Path=/` kann beiden zugänglich sein. Ein nur für `player.beispiel.de` gültiges Cookie bleibt für die Hauptseite unsichtbar. Erweitere den Geltungsbereich von Cookies nicht für die Analyse. [Cookie-Geltungsbereich und HttpOnly](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
+
+- Erforderlich sind HTTPS, ein direkter Frame, eine eindeutige Dienstregel mit konkretem Cookie-Namen und die zugehörige Einwilligung. Bei mehreren passenden Diensten, mehrdeutigen Cookie-Namen, fehlender Domainangabe, partitionierten Cookies, Credentialless-Frames oder einer Sandbox mit undurchsichtigem Ursprung erfolgt keine Zuordnung.
+- Beim Laden statischer und nachgeladener Frames und bei gemeldeten Änderungen liest das Plugin die Laufzeit. Pro Seite gelten Grenzen von 20 beobachteten Frames, 80 Lesevorgängen und insgesamt 40 Meldungen über den gemeinsamen Browserkanal. Fehlende Änderungsereignisse und frühes Verlassen der Seite können Lücken verursachen.
+- Unter **Healthcheck** und **Katalog & Laufzeiten** steht die Messung getrennt von Berichten mitwirkender Frames. **Restlaufzeit** bezeichnet die Zeit zwischen Beobachtung und Ablauf. Weder der ursprüngliche Setzzeitpunkt noch der Urheber sind damit bekannt. Der Ablauf kann später verlängert oder das Cookie gelöscht werden.
+- Im Analyseexport stehen die Daten unter `frame_browser` mit der Quelle `shared`. Neben dem Frame-Host wird die gemeinsame Cookie-Domain gespeichert. Es gelten dieselben Aufbewahrungs- und Löschregeln wie für Berichte mitwirkender Frames. Browserangaben sind unbestätigt und beeinflussen weder die öffentliche Speicherdauer noch die Einwilligung.
+
+Ein Frame auf einer unabhängigen Domain stellt keinen solchen gemeinsamen Speicher bereit. Das Plugin kann auf den isolierten Cookie-Speicher im fremden Frame nicht zugreifen. Ein leerer Bericht bedeutet daher nicht, dass keine Cookies gesetzt wurden.
 
 ### Fremde Frames im Server-Testclient
 

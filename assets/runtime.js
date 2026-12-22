@@ -138,9 +138,70 @@
             });
         } catch { /* Do not retry or affect consent decisions. */ }
     }
+    function queueBrowserTime(row) {
+        if (browserCount >= 40) return;
+        browserCount++;
+        browserQueue.set([row.id, row.host, row.name, row.source].join('|'), row);
+        if (browserQueue.size >= 12) {
+            clearTimeout(browserTimer);
+            void sendFrameTimes();
+        } else browserTimer ??= setTimeout(sendFrameTimes, 300);
+    }
+
+    // Only inspect cookies already visible to this document. The frame's
+    // own storage is never accessed. Shared scope does not prove authorship.
+    function observeSharedScope() {
+        if (!window.cookieStore?.getAll) return;
+        const targets = new Map();
+        const within = (host, domain) => host === domain || host.endsWith('.' + domain);
+        const site = location.hostname;
+        let reads = 0;
+        async function read(frame, name) {
+            const target = targets.get(frame);
+            if (!target || !target.names.includes(name) || reads >= 80 || browserCount >= 40 ||
+                frame.hasAttribute('credentialless') || frameService(frame, target.origin)?.id !== target.id) return;
+            reads++;
+            try {
+                const cookies = await window.cookieStore.getAll({name});
+                if (cookies.length !== 1 || targets.get(frame) !== target ||
+                    frameService(frame, target.origin)?.id !== target.id) return;
+                const {domain, expires, partitioned, path} = cookies[0];
+                if (typeof domain !== 'string' || partitioned || path !== '/') return;
+                const scope = domain.toLowerCase().replace(/^\./, '');
+                if (!scope.includes('.') || !within(site, scope) || !within(target.host, scope)) return;
+                const seconds = expires === null ? -1 : Math.ceil((expires - Date.now()) / 1000);
+                if (!Number.isSafeInteger(seconds) || (expires !== null && seconds <= 0)) return;
+                queueBrowserTime({id: target.id, host: target.host, name, seconds, scope, source: 'shared'});
+            } catch { /* No readable shared scope in this browser. */ }
+        }
+        function loaded(frame) {
+            targets.delete(frame);
+            if (targets.size >= 20 || frame.hasAttribute('credentialless')) return;
+            let origin;
+            try { origin = new URL(frame.src).origin; } catch { return; }
+            const target = frameService(frame, origin);
+            if (!target) return;
+            // Cheap prefilter only. The browser determines the actual cookie scope.
+            const suffix = site.split('.').slice(-2).join('.');
+            if (!suffix.includes('.') || !within(target.host, suffix)) return;
+            targets.set(frame, {...target, origin});
+            for (const name of target.names) void read(frame, name);
+        }
+        document.addEventListener('load', event => {
+            if (event.target instanceof HTMLIFrameElement) loaded(event.target);
+        }, true);
+        window.cookieStore.addEventListener('change', event => {
+            for (const frame of targets.keys()) {
+                if (!frame.isConnected) targets.delete(frame);
+                else for (const {name} of event.changed) void read(frame, name);
+            }
+        });
+        window.addEventListener('pagehide', () => targets.clear());
+    }
     if (window === window.top && window.isSecureContext && location.protocol === 'https:' &&
         rules.some(([, rule]) => rule.frameNames?.length)) {
         window.addEventListener('pagehide', disconnectFrames);
+        observeSharedScope();
         window.addEventListener('message', event => {
             if (event.data?.type !== 'kvc:ready:1' || !event.origin.startsWith('https://') || !event.source ||
                 handshakes >= 32 || channels.has(event.source)) return;
@@ -163,12 +224,7 @@
                 const {name, seconds, source} = data || {};
                 if (!names.includes(name) || !['initial', 'change'].includes(source) || !Number.isSafeInteger(seconds) ||
                     (seconds !== -1 && (seconds < 1 || seconds > 3155760000))) return;
-                browserCount++;
-                browserQueue.set([id, host, name, source].join('|'), {id, host, name, source, seconds});
-                if (browserQueue.size >= 16) {
-                    clearTimeout(browserTimer);
-                    void sendFrameTimes();
-                } else browserTimer ??= setTimeout(sendFrameTimes, 300);
+                queueBrowserTime({id, host, name, source, seconds});
             };
             event.source.postMessage({type: 'kvc:measure:1', names}, event.origin, [port2]);
         });

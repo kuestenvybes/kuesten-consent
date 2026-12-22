@@ -61,6 +61,14 @@ function frame_browser_rows(): array {
     return array_filter(get_option('kvc_frame_browser', []), static fn($row) => $row['time'] > time() - 30 * DAY_IN_SECONDS);
 }
 
+// A shared Domain cookie must be visible to the main site as well as the
+// declared frame host. Never treat a client assertion as issuer verification.
+function shared_scope(string $site, string $host, string $scope): bool {
+    return $site !== $host && strlen($scope) <= 253 &&
+        preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/D', $scope) &&
+        host_matches($site, $scope) && host_matches($host, $scope);
+}
+
 // Client reports are untrusted. Keep them out of activation, policy version and public disclosures.
 function store_frame_browser(array $batch): void {
     $rows = frame_browser_rows();
@@ -74,7 +82,7 @@ function store_frame_browser(array $batch): void {
         $source = $entry['source'] ?? null;
         if (!is_string($id) || !is_string($host) || !is_string($name) ||
             !is_int($seconds) || ($seconds !== -1 && ($seconds < 1 || $seconds > 3155760000)) ||
-            !in_array($source, ['initial', 'change'], true)) continue;
+            !in_array($source, ['initial', 'change', 'shared'], true)) continue;
         $service = services()[$id] ?? null;
         if (!$service || $service['essential'] || !allowed($id) ||
             !in_array($name, frame_report_names($id, $service), true) ||
@@ -84,11 +92,17 @@ function store_frame_browser(array $batch): void {
             if (host_matches($host, explode('/', $rule)[0])) $matches = true;
         }
         if (!$matches) continue;
-        $key = implode('|', [$id, $host, $name, $source]);
+        $scope = '';
+        if ($source === 'shared') {
+            $scope = $entry['scope'] ?? null;
+            $site = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+            if (!is_string($scope) || !shared_scope($site, $host, $scope)) continue;
+        }
+        $key = implode('|', [$id, $host, $name, $source]) . ($scope ? '|' . $scope : '');
         $prior = $rows[$key] ?? null;
         if ($prior && $prior['time'] > time() - HOUR_IN_SECONDS &&
-            ($source === 'initial' || abs($prior['seconds'] - $seconds) <= 1)) continue;
-        $updates[$key] = compact('id', 'host', 'name', 'seconds', 'source') + ['time' => time()];
+            ($source !== 'change' || abs($prior['seconds'] - $seconds) <= 1)) continue;
+        $updates[$key] = compact('id', 'host', 'name', 'seconds', 'source', 'scope') + ['time' => time()];
     }
     if ($updates) update_option('kvc_frame_browser', array_slice($updates + $rows, 0, 100, true), false);
 }
@@ -98,8 +112,28 @@ add_action('kvc_daily', static function (): void {
 });
 
 function render_frame_browser(): void {
-    $rows = frame_browser_rows();
+    $all = frame_browser_rows();
+    $shared = array_filter($all, static fn($row) => $row['source'] === 'shared');
+    $rows = array_diff_key($all, $shared);
     ?>
+    <section class="kvc-panel">
+        <h2>Im Browser sichtbare Domain-Cookies</h2>
+        <p>Nach der Einwilligung meldet die Hauptseite die Restlaufzeit lesbarer Cookies mit gemeinsamer Domain. Der Frame-Host gibt den Kontext an. Wer das Cookie gesetzt hat, bleibt offen. Die Meldungen sind unbestätigt.</p>
+        <?php if (!$shared) : ?>
+            <p>Keine gemeinsame Cookie-Domain mit auslesbarer Laufzeit beobachtet. Das schließt Cookies in fremden Frames nicht aus.</p>
+        <?php else : ?>
+            <div class="kvc-review"><table class="widefat striped"><thead><tr>
+                <th>Frame-Host</th><th>Cookie-Domain</th><th>Cookie</th><th>Restlaufzeit</th><th>Zuletzt</th>
+            </tr></thead><tbody>
+            <?php foreach ($shared as $row) : ?>
+                <tr><td><?php echo esc_html($row['host']); ?></td><td><?php echo esc_html($row['scope']); ?></td>
+                <td><code><?php echo esc_html($row['name']); ?></code></td>
+                <td><?php echo esc_html(duration_label($row['seconds'])); ?></td>
+                <td><?php echo esc_html(wp_date('d.m.Y H:i', $row['time'])); ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table></div>
+        <?php endif; ?>
+    </section>
     <section class="kvc-panel">
         <h2>Browsermessungen aus mitwirkenden Frames</h2>
         <p>Der eingebettete Dienst meldet seine eigene Restlaufzeit nach Einwilligung. Eine Änderung zeigt den Stand unmittelbar nach dem Ereignis. Die Angaben sind unbestätigt und ändern den Dialog nicht.</p>

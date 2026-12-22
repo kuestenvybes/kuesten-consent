@@ -40,6 +40,24 @@ try {
     \Kueste\Consent\store_frame_browser([$valid, ['source'=>'change', 'seconds'=>-1] + $valid]);
     $rows = \Kueste\Consent\frame_browser_rows();
     $check(count($rows) === 2 && !str_contains(wp_json_encode($rows), 'private'), 'Metadata filtering');
+    $home = static fn() => 'https://www.vimeo.com/';
+    add_filter('home_url', $home);
+    try {
+        $shared = ['source'=>'shared', 'scope'=>'vimeo.com'] + $valid;
+        \Kueste\Consent\store_frame_browser([
+            ['scope'=>'com'] + $shared,
+            ['scope'=>'player.vimeo.com'] + $shared,
+            ['scope'=>'meo.com'] + $shared,
+            ['scope'=>null] + $shared,
+            ['host'=>'www.vimeo.com'] + $shared,
+        ]);
+        $check(count(\Kueste\Consent\frame_browser_rows()) === 2, 'Invalid shared scope');
+        \Kueste\Consent\store_frame_browser([$shared]);
+        $saved = \Kueste\Consent\frame_browser_rows();
+        $check(count($saved) === 3 && !str_contains(wp_json_encode($saved), 'private'), 'Shared metadata isolation');
+    } finally {
+        remove_filter('home_url', $home);
+    }
     $check(\Kueste\Consent\policy_version() === $policy, 'Policy changed');
     ob_start();
     \Kueste\Consent\render_frame_browser();
