@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 1.11.0
+ * Version: 1.11.1
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -51,7 +51,7 @@ register_activation_hook(__FILE__, static function (): void {
     if (gate_map() && !gate_install()) wp_die('Startschutz konnte nicht wiederhergestellt werden. Dateirechte prüfen.');
 });
 
-const VERSION = '1.11.0';
+const VERSION = '1.11.1';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -59,14 +59,23 @@ function cookie_name(): string {
     return 'kvc_choice_' . get_current_blog_id();
 }
 
+// Use site-wide inputs that are identical during early loading, AJAX and page rendering.
+// Service-specific changes are checked separately against the saved grants.
 function policy_version(): string {
+    return substr(hash('sha256', wp_json_encode([
+        'choice-v2', settings()['revision'], settings()['legal'], register_days(),
+        get_option('wp_page_for_privacy_policy'), get_option('home'), get_option('permalink_structure'),
+    ])), 0, 16);
+}
+
+function legacy_policy_version(): string {
     static $durations;
     $durations ??= wp_json_encode(array_column(services(), 'duration'));
     // The start gate runs before WP_Rewrite exists. Use the same policy inputs in both phases.
     $map = gate_map();
     $privacy = $map ? wp_json_encode([$map, get_option('wp_page_for_privacy_policy'), get_option('home'),
         get_option('permalink_structure')]) : get_privacy_policy_url();
-    return substr(hash('sha256', VERSION . $durations . register_days() . wp_json_encode(settings()) . $privacy), 0, 16);
+    return substr(hash('sha256', '1.11.0' . $durations . register_days() . wp_json_encode(settings()) . $privacy), 0, 16);
 }
 
 /**

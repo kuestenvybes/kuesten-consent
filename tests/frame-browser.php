@@ -23,7 +23,7 @@ try {
     $check($wpdb->insert($table, [
         'receipt' => $receipt, 'token_hash' => hash('sha256', $token),
         'recorded' => time(), 'policy' => $policy, 'decision' => 'custom',
-        'selection' => wp_json_encode(['vimeo'=>true, 'youtube'=>false]), 'disclosure' => '{}',
+        'selection' => wp_json_encode(['vimeo'=>true, 'youtube'=>false]), 'disclosure' => wp_json_encode(['scopes'=>['vimeo'=>\Kueste\Consent\service_scope('vimeo')]]),
     ]), 'Test consent');
     $_COOKIE[\Kueste\Consent\cookie_name()] = $token;
     $valid = ['id'=>'vimeo', 'host'=>'player.vimeo.com', 'source'=>'initial', 'name'=>'vuid',

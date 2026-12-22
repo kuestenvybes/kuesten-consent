@@ -42,7 +42,7 @@ function service_card(string $id, array $service): string {
 
 function controls(array $active): string {
     $optional = array_filter($active, static fn(array $service): bool => !$service['essential']);
-    $show = !is_privacy_policy() && array_diff_key($optional, choices()) !== [];
+    $show = !is_privacy_policy() && !empty($optional) && choices() === [];
     $legal = settings()['legal'] ?: get_privacy_policy_url();
     $path = (string) wp_parse_url(home_url('/'), PHP_URL_PATH);
     $links = $legal ? '<a href="' . esc_url($legal) . '">Datenschutzerklärung</a>' : '';
@@ -80,7 +80,7 @@ function controls(array $active): string {
         esc_html(wp_date('d.m.Y · H:i', $receipt['recorded'])) . ' · <code>' . esc_html($previous) . '</code></p></details>' : '';
     ksort($optional);
     $event = wp_generate_uuid4();
-    $nonce = wp_create_nonce('kvc_record_' . $event . $previous . policy_version() . wp_json_encode(array_keys($optional)));
+    $nonce = wp_create_nonce(record_action($event, $previous, array_keys($optional)));
     $attributes = ' data-event="' . esc_attr($event) . '" data-endpoint="' . esc_url(admin_url('admin-ajax.php')) . '" data-previous="' . esc_attr($previous) .
         '" data-nonce="' . esc_attr($nonce) . '" data-cleanup="' . esc_attr(wp_json_encode($cleanup)) . '" data-cookie="' . esc_attr(cookie_name()) . '" data-path="' . esc_attr($path ?: '/') .
         '" data-version="' . esc_attr(policy_version()) . '" data-age="' . esc_attr((string) choice_age()) .

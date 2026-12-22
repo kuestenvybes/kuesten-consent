@@ -2,7 +2,9 @@
 
 WordPress-Plugin für lokale Diensterkennung, Vorabblockierung und Einwilligungen. Benötigt WordPress ab 6.7 und PHP ab 8.1. Die Oberfläche ist auf Deutsch und lädt keine externen Schriftarten, Bibliotheken oder Telemetriedienste.
 
-## Version 1.11.0 für Webhosting
+## Version 1.11.1 für Webhosting
+
+**Seitenwechsel.** Eine gespeicherte Ablehnung, Zustimmung oder individuelle Auswahl gilt auf allen Seiten derselben Website im selben Browser. Neu erkannte optionale Dienste bleiben gesperrt und können über das Symbol freigegeben werden.
 
 **WooCommerce und Cache.** Der Startschutz nimmt bekannte Shop- und Zahlungsplugins aus. Der HTML-Filter prüft externe Ressourcen weiterhin. Nach dem Update den Seiten- und CDN-Cache leeren. Küsten Consent schränkt gemeinsames HTML-Caching und Autoptimize ein. Das kann die Serverlast erhöhen.
 
@@ -34,7 +36,7 @@ Die lokale Frame-Analyse läuft automatisch im täglichen WP-Cron. Sie liest öf
 
 Unter **Dienste & Einstellungen** stehen bei ungeprüften Hosts die Fundquellen und Hinweise zur Einordnung. Ein Host in einer PHP-Bibliothek kann zu einer inaktiven Integration gehören. Vor einer Hostregel den tatsächlichen Einsatz und Auswirkungen auf Serveranfragen prüfen.
 
-Bei offenen optionalen Entscheidungen erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Beim Versionswechsel wird die Auswahl erneut abgefragt.
+Bei fehlender gültiger Auswahl und vorhandenen optionalen Diensten erscheint das Cookie-Popup automatisch außerhalb der Datenschutzseite. Das Symbol öffnet es jederzeit, auch wenn nur erforderliche Funktionen vorhanden sind. Unter **Einstellungen → Küsten Consent → Dienste & Einstellungen → Symbol für Cookie-Einstellungen** lassen sich Cookie oder Schild, Farbe, Größe, Bildschirmecke und Abstände mit Vorschau einstellen. Standard ist ein 40 px großes Cookie unten links. Bei geändertem Informationsstand wird die Auswahl erneut abgefragt.
 
 [WordPress-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.11.0/kuesten-consent-1.11.0.zip) · [Lokale Browser-Erweiterung](https://github.com/kuestenvybes/kuesten-consent/raw/main/dist/kuesten-frame-0.7.0.zip) · [Einrichtung](SETUP.md)
 

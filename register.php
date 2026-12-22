@@ -72,20 +72,47 @@ function current_receipt(): ?array {
     }
     $table = register_table();
     return $wpdb->get_row($wpdb->prepare(
-        "SELECT a.receipt,a.selection,a.policy,a.recorded FROM $table a
+        "SELECT a.receipt,a.selection,a.policy,a.recorded,a.disclosure FROM $table a
          LEFT JOIN $table b ON b.predecessor=a.receipt
          WHERE a.token_hash=%s AND b.id IS NULL AND a.recorded >= %d",
         hash('sha256', $token), time() - choice_age()
     ), ARRAY_A);
 }
 
+function service_scope(string $id): string {
+    $service = services()[$id] ?? null;
+    if (!$service) return '';
+    $plugins = array_keys(gate_map(), $id, true);
+    sort($plugins);
+    return hash('sha256', wp_json_encode([$service, $plugins]));
+}
+
+function record_action(string $event, string $parent, array $ids): string {
+    return 'kvc_record_' . $event . $parent . policy_version() .
+        wp_json_encode([$ids, array_map(__NAMESPACE__ . '\\service_scope', $ids)]);
+}
+
+function receipt_choices(?array $row): array {
+    if (!$row) return [];
+    $values = json_decode($row['selection'], true);
+    if (!is_array($values) || !$values || array_filter($values, static fn($v) => !is_bool($v))) return [];
+    $details = json_decode($row['disclosure'], true);
+    if ($row['policy'] !== policy_version()) {
+        // Do not carry grants forward from an unknown policy.
+        return ($details['plugin'] ?? '') === '1.11.0' && $row['policy'] === legacy_policy_version() ? $values : [];
+    }
+    foreach ($values as $id => $grant) {
+        // A changed service needs a fresh opt-in. Preserve all unrelated decisions.
+        if ($grant && (!isset(services()[$id]) || ($details['scopes'][$id] ?? null) !== service_scope($id))) {
+            $values[$id] = false;
+        }
+    }
+    return $values;
+}
+
 function choices(): array {
     static $result;
-    if (isset($result)) {
-        return $result;
-    }
-    $row = current_receipt();
-    return $result = $row && $row['policy'] === policy_version() ? json_decode($row['selection'], true) : [];
+    return $result ??= receipt_choices(current_receipt());
 }
 
 function ajax_guard(string $action): void {
@@ -116,7 +143,7 @@ function save_receipt(): void {
     if (!wp_is_uuid($event, 4)) {
         wp_send_json_error('invalid', 400);
     }
-    ajax_guard('kvc_record_' . $event . $parent . policy_version() . wp_json_encode(array_keys($values)));
+    ajax_guard(record_action($event, $parent, array_keys($values)));
     $mode = $_POST['mode'] ?? '';
     $active = array_filter(services(), static fn($service, $id) => $service['essential'] || isset($values[$id]), ARRAY_FILTER_USE_BOTH);
     $optional = array_filter($active, static fn($service) => !$service['essential']);
@@ -138,8 +165,9 @@ function save_receipt(): void {
     $before = $previous ? json_decode($previous['selection'], true) : [];
     $revoked = array_diff_key(array_filter($before), array_filter($values));
     $decision = $revoked ? 'withdraw' : $mode;
-    $snapshot = [];
+    $snapshot = $scopes = [];
     foreach ($active as $id => $service) {
+        if (!empty($values[$id])) $scopes[$id] = service_scope($id);
         $snapshot[$id] = array_diff_key($service, array_flip(['inline', 'plugins', 'hosts']));
     }
     if ($wpdb->get_var($wpdb->prepare('SELECT id FROM ' . register_table() . ' WHERE receipt=%s', $event))) {
@@ -157,7 +185,7 @@ function save_receipt(): void {
         'disclosure' => wp_json_encode([
             'plugin' => VERSION, 'retention_days' => register_days(), 'revision' => settings()['revision'], 'action' => $mode,
             'privacy' => settings()['legal'] ?: get_privacy_policy_url(),
-            'services' => $snapshot, 'withdrawn' => array_keys($revoked),
+            'services' => $snapshot, 'scopes' => $scopes, 'withdrawn' => array_keys($revoked),
         ]),
     ]);
     if (!$inserted) {

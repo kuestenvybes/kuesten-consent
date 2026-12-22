@@ -24,13 +24,14 @@ try {
     let sibling;
     for (const stage of ['initial','reject','reload','custom','accept','revoke','persist']) {
         const full = stage === 'accept';
-        if (stage === 'reload' || stage === 'persist') await page.reload();
+        if (stage === 'reload' || stage === 'persist') await page.goto(new URL('/?s='+stage,root).href);
         else if (stage !== 'initial') {
             if (!await page.locator('#kvc-interface dialog').isVisible()) await page.locator('#kvc-interface .kvc-float').click();
             if (stage === 'custom') await page.locator('input[name=youtube]').evaluate(e => e.click());
             const sel = stage === 'custom' ? '.kvc-save' : '[data-kvc-decision='+(full?'accept':'reject')+']';
             await Promise.all([page.waitForEvent('load'), ...(sibling?[sibling.waitForEvent('load',{timeout:15000})]:[]),page.locator(sel).click()]);
         }
+        assert.equal(await page.locator('#kvc-interface dialog').isVisible(),stage==='initial',stage);
         assert.equal(await page.evaluate(()=>window.requiredWorked),true);
         assert.equal(await page.evaluate(()=>!!window.tracked),full);
         const result = await page.evaluate(async () => {

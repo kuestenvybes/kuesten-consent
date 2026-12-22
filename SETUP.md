@@ -97,7 +97,7 @@ Nur festgelegte Hosts und Pfadmuster sind zugelassen. Die Anbieter sehen die IP 
 
 ### Automatische Dienstbewertung
 
-Nach dem Update werden bisherige Funde ohne Zeitstempel neu bewertet. Besucher erhalten bei der neuen Pluginversion eine neue Auswahl. Die öffentliche Seitenausgabe, erkannte HTTP-Header, geeignete Messendpunkte und Browserberichte aktualisieren die aktiven Dienste. Ein erkannter Ladeversuch kann bereits vor dem Versand blockiert sein. Ein aktiver Eintrag belegt daher weder eine erfolgreiche Übertragung noch ein gesetztes Cookie.
+Nach dem Update werden bisherige Funde ohne Zeitstempel neu bewertet. Ab 1.11.1 bleibt eine gespeicherte Entscheidung beim Seitenwechsel erhalten. Ein passender Beleg aus 1.11.0 wird übernommen. Neu erkannte Dienste und Dienste mit geändertem Profil erhalten keine automatische Freigabe. Das Symbol öffnet die Auswahl jederzeit. Bei geändertem Informationsstand, geänderten globalen Datenschutzangaben oder geänderter Registerdauer wird erneut gefragt. Dies gilt auch bei fehlendem Cookie oder abgelaufenem Beleg. Die öffentliche Seitenausgabe, erkannte HTTP-Header, geeignete Messendpunkte und Browserberichte aktualisieren die aktiven Dienste. Ein erkannter Ladeversuch kann bereits vor dem Versand blockiert sein. Ein aktiver Eintrag belegt daher weder eine erfolgreiche Übertragung noch ein gesetztes Cookie.
 
 Zusätzlich prüft WP-Cron täglich die Startseite und wechselnd bis zu zwei öffentliche Beiträge, Seiten oder Produkte. Der Abruf bleibt auf dem eigenen Ursprung, ohne URL-Parameter, Anmeldecookies oder Weiterleitungen. Pro Seite werden höchstens 1 MiB HTML gelesen. Ein blockierter interner Abruf wird in der Diensteliste ausgewiesen. Dynamisches JavaScript wird dabei nicht ausgeführt.
 

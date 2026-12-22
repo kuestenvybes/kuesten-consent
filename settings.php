@@ -285,7 +285,7 @@ function settings_page(): void {
                     <p class="description">1 bis 3650 Tage, standardmäßig 365. Die Frist gilt auch für vorhandene Belege. Beim nächsten täglichen Lauf löscht WordPress ältere Belege dauerhaft. Eine Änderung fragt die Auswahl erneut ab. Die Auswahl gilt höchstens 180 Tage und endet spätestens mit der Belegfrist.</p></td></tr>
                 <tr><th scope="row"><label for="kvc-revision">Informationsstand</label></th>
                     <td><input id="kvc-revision" type="text" name="kvc_settings[revision]" value="<?php echo esc_attr(settings()['revision']); ?>">
-                    <p class="description">Bei Änderungen an der extern gepflegten Datenschutzerklärung erhöhen. Änderungen an diesen Einstellungen fragen die Auswahl erneut ab.</p></td></tr>
+                    <p class="description">Bei Änderungen an der extern gepflegten Datenschutzerklärung erhöhen. Für eine erneute Abfrage den Informationsstand erhöhen. Neue oder geänderte optionale Dienste bleiben bis zur Freigabe gesperrt.</p></td></tr>
             </table>
             <h2>Eigene Dienste</h2>
             <p>Hosts ohne Protokoll eintragen. Kommas trennen mehrere Einträge. Für erforderliche Ressourcen einen exakten Host mit Pfad und die Begründung im Zweck angeben.</p>
