@@ -2,7 +2,7 @@
 
 ## Shared Webhosting
 
-1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.4.0/kuesten-consent-1.4.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
+1. Das [Plugin-ZIP](https://github.com/kuestenvybes/kuesten-consent/releases/download/v1.5.0/kuesten-consent-1.5.0.zip) über **Plugins → Plugin hinzufügen → Plugin hochladen** installieren, eine vorhandene Version ersetzen und den HTML-Cache leeren.
 2. Die Inhaltsanalyse wird täglich durch WP-Cron angestoßen. Auf wenig besuchten Websites kann sich der Start verzögern. Der Quellcode-Scan sucht nach cURL-Hinweisen. Während WordPress-Aufrufen erfasst das Plugin über die Standard-Hooks http_api_curl und requests-curl.after_request den cURL-Transportstart und die Antwort. PHP-cURL muss im verwendeten PHP verfügbar sein. Anfragen, die vor dem Transport blockiert werden, erscheinen im Kanal WordPress HTTP. Ein Start allein bestätigt keine erfolgreiche Übertragung.
 3. Unter **Dienste & Einstellungen** bei Bedarf zusätzliche vertrauenswürdige öffentliche Frame-Hosts eintragen. Im selben Tab das Symbol für die Cookie-Einstellungen platzieren, speichern und die Seite ausgeloggt testen.
 4. Im Healthcheck unter **Frame-HTML** die erkannten Hostpaare und die Anzahl übersprungener Dokumente prüfen. Beim Seitenbesuch als Administrator erfasst das Plugin zusätzlich Ressourcen in direkt zugänglichen Frames über die Performance-API.
@@ -77,6 +77,21 @@ Unter **Einstellungen → Küsten Consent → Healthcheck → Hintergrundanalyse
 - Ein offener Backend-Tab prüft fällige Kopien nacheinander. Ohne geeigneten Tab warten sie bis zum nächsten Backend-Aufruf. Nach Erfolg ist dieselbe Kopie frühestens nach 24 Stunden erneut fällig. Eine abgebrochene Prüfung wird nach fünf Minuten, ein gemeldeter Fehler nach einer Stunde erneut versucht. Die Warteschlange wird zwischen Tabs geteilt. Für lange Sitzungen nach Ablauf der WordPress-Anmeldung oder des Sicherheitscodes die Seite erneut öffnen.
 - **Globale Handles** sind standardmäßig aktiviert. **Globale Handles und erkannte Namespaces** ergänzt die automatische Registrierung von bis zu 40 erkannten Funktionen aus der Quellcodeanalyse pro WordPress-Anfrage ab init, auch bei Cronjobs. Nur tatsächlich ausgeführte Codepfade liefern Laufzeitbefunde. Vorab auf einer Testseite prüfen. Bei Konflikten deaktiviert die Konstante `KVC_DISABLE_PROBES` mit dem Wert `true` in wp-config.php die Namespace-Prüfung. Bei aktivem nativem Beobachter oder OpenTelemetry entfällt die automatische Umleitung.
 - Mit **Automatik aus** entfallen automatische Namespace- und Handle-Prüfungen. Die bisherigen WordPress-HTTP-Hooks, optionale native Beobachter und ausdrücklich gestartete Einzeltests arbeiten unabhängig davon. Die Frame-Freigabe lässt sich durch Entfernen des Häkchens widerrufen.
+
+### Fremde Frames im Server-Testclient
+
+Ab Version 1.5.0 zeigt **Healthcheck → Fremde Frames im Server-Testclient** nach einem vollständigen Inhalts-Scan die HTTP-Vorgabe und den Ablaufzeitpunkt, den der Server-Testclient beim Abruf tatsächlich in seinen temporären Cookie-Speicher übernommen hat. Die zweite Spalte mit Laufzeiten zeigt die verbleibende Zeit zum Messzeitpunkt. Der Vergleich ist auch unter **Katalog & Laufzeiten** sichtbar. Er startet automatisch über den bestehenden WP-Cron und erfordert keine Mitarbeit des Frame-Anbieters.
+
+Voraussetzung ist, dass WordPress den cURL-Transport mit Cookie-Funktionen benutzt. Die Auswertung nutzt den [WordPress-Hook http_api_curl](https://developer.wordpress.org/reference/hooks/http_api_curl/) und den vorhandenen anonymen HTTPS-Abruf. Sie aktiviert einen [temporären Cookie-Speicher](https://curl.se/libcurl/c/CURLOPT_COOKIEFILE.html) nur für die markierte Anfrage und liest die [gespeicherten Ablaufzeitpunkte](https://curl.se/libcurl/c/CURLINFO_COOKIELIST.html) unmittelbar danach aus. Der Speicher wird geleert. Es gibt keine Cookie-Datei und keine Weitergabe von Cookies an den nächsten Abruf. Die Auswertung betrifft geeignete Hauptframes, Unterframes, Player und bereits geprüfte Skriptressourcen. Die vorhandenen Freigaben, Größenlimits und Zeitpläne bleiben bestehen.
+
+- **Sitzung** bedeutet, dass der Testclient keinen festen Ablaufzeitpunkt gespeichert hat.
+- **Nicht im Speicher** bedeutet, dass ein Header vorlag, aber zum Messzeitpunkt kein entsprechender Eintrag gefunden wurde.
+- **Mehrere Laufzeiten** kennzeichnet unterschiedliche Ablaufzeiten für denselben Namen oder dasselbe maskierte Muster.
+- **Ohne auslesbaren Speicher** kann zum Beispiel bei einem anderen WordPress-Transport auftreten. Die Headeranalyse bleibt dann verfügbar.
+
+Der Bericht speichert maximal 100 zusammengefasste Befunde des letzten vollständigen Scans mit Host, Ressourcenart, Cookie-Name oder Muster, Vorgabe, gemessener Restlaufzeit und Status. Er enthält keine Cookie-Werte, Pfade oder Besucherkennungen aus Cookie-Inhalten. Der JSON-Export enthält den Abschnitt `frame_html.client`. Analyse zurücksetzen entfernt die Ergebnisse. Der Vergleich beeinflusst keine Einwilligungsentscheidung oder öffentliche Laufzeitangabe.
+
+Der Testclient führt kein JavaScript aus. Er bildet weder die Drittanbieterregeln des Besucherbrowsers noch dessen Speicherpartitionierung ab. Ein Ablaufzeitpunkt belegt keine spätere Löschung. Die Hauptseite kann auch mit dieser Methode den Speicher eines nicht mitwirkenden fremden Frames im Besucherbrowser nicht lesen.
 
 ### Browsermessung in mitwirkenden Frames
 

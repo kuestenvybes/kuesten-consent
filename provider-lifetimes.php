@@ -160,6 +160,7 @@ function probe_batch(array &$job): bool {
                 if ($document) {
                     $players['players'] = ($players['players'] ?? 0) + 1;
                     frame_cookie_rows($players, $host, 'player', $document[2]);
+                    collect_client_result($players, $host, 'player', $document[2], $document[3]);
                     inspect_frame_scripts($url, $document[1], $players, false);
                 } else {
                     $players['players_failed'] = ($players['players_failed'] ?? 0) + 1;
@@ -170,16 +171,19 @@ function probe_batch(array &$job): bool {
             if (($result['time'] ?? 0) > time() - 20 * HOUR_IN_SECONDS) break;
             $GLOBALS['kvc_auditing_provider'] = $url;
             try {
-                $response = audit_get($url, [
+                $args = [
                     'timeout' => 4, 'redirection' => 0, 'cookies' => [], 'limit_response_size' => 8192,
                     'sslverify' => true, 'user-agent' => 'KuesteConsent/' . VERSION,
-                ]);
+                ];
+                $response = $iframe ? audit_get($url, $args, $client) : audit_get($url, $args);
             } finally {
                 unset($GLOBALS['kvc_auditing_provider']);
             }
             if ($iframe && !is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {
                 $players['players'] = ($players['players'] ?? 0) + 1;
-                frame_cookie_rows($players, $host, 'player', frame_cookie_headers($response));
+                $headers = frame_cookie_headers($response);
+                frame_cookie_rows($players, $host, 'player', $headers);
+                collect_client_result($players, $host, 'player', $headers, $client);
                 if (stripos((string) wp_remote_retrieve_header($response, 'content-type'), 'text/html') === 0) {
                     inspect_frame_scripts($url, wp_remote_retrieve_body($response), $players, false);
                 }

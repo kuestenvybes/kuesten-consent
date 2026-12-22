@@ -74,6 +74,7 @@ function inspect_child_frame(string $url, string $html, array &$result): void {
             return;
         }
         frame_cookie_rows($result, $host, 'child', $document[2]);
+        collect_client_result($result, $host, 'child', $document[2], $document[3]);
         inspect_frame_scripts($child, $document[1], $result, false);
         return;
     }
@@ -82,6 +83,7 @@ function inspect_child_frame(string $url, string $html, array &$result): void {
 function render_frame_lifetimes(): void {
     render_frame_browser();
     $scan = get_option('kvc_frame_html', []);
+    render_client_result($scan);
     $rows = $scan['lifetimes'] ?? [];
     $labels = ['document' => 'HTTP · Frame', 'child' => 'HTTP · Unterframe', 'script' => 'HTTP · Skript',
         'player' => 'HTTP · Player', 'code' => 'JavaScript · Quelltexthinweis'];

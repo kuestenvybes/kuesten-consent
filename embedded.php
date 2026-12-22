@@ -125,10 +125,11 @@ function resolve_embed(string $key, int $post_id, int $index): ?string {
     return $url && hash('sha256', $url) === $key ? $url : null;
 }
 
-function audit_get(string $url, array $args) {
+function audit_get(string $url, array $args, ?array &$client = null) {
     $GLOBALS['kvc_auditing_embed'] = true;
     try {
-        return wp_safe_remote_get($url, $args);
+        $args['sslverify'] = true;
+        return func_num_args() >= 3 ? client_fetch($url, $args, $client) : wp_safe_remote_get($url, $args);
     } finally {
         unset($GLOBALS['kvc_auditing_embed']);
     }
@@ -146,12 +147,12 @@ function fetch_frame_document(string $url, int $timeout = 5): ?array {
         'timeout' => $timeout, 'redirection' => 0, 'limit_response_size' => 524288,
         'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
         'headers' => ['Accept' => 'text/html'],
-    ]);
+    ], $client);
     if (!$response || is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
         !preg_match('~^text/html(?:\s*;|$)~i', (string) wp_remote_retrieve_header($response, 'content-type'))) {
         return null;
     }
-    return [$url, wp_remote_retrieve_body($response), frame_cookie_headers($response)];
+    return [$url, wp_remote_retrieve_body($response), frame_cookie_headers($response), $client];
 }
 
 function scan_frame_batch(array &$job): bool {
@@ -179,6 +180,7 @@ function scan_frame_batch(array &$job): bool {
             [$url, $html] = $document;
             $source = wp_parse_url($url, PHP_URL_HOST);
             frame_cookie_rows($result, $source, 'document', $document[2]);
+            collect_client_result($result, $source, 'document', $document[2], $document[3]);
             inspect_frame_scripts($url, $html, $result);
             inspect_child_frame($url, $html, $result);
             $result['documents'][$key] = [$post_id, $index, $source];

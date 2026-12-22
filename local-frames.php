@@ -285,13 +285,15 @@ function inspect_frame_scripts(string $url, string $html, array &$result, bool $
             $response = audit_get($asset, [
                 'timeout' => 3, 'redirection' => 0, 'limit_response_size' => 262144,
                 'cookies' => [], 'user-agent' => 'KuesteConsent/' . VERSION,
-            ]);
+            ], $client);
             if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
                 !preg_match('~^(?:text|application)/(?:x-)?(?:java|ecma)script(?:\s*;|$)~i', (string) wp_remote_retrieve_header($response, 'content-type'))) {
                 ++$stats['skipped'];
                 continue;
             }
-            frame_cookie_rows($result, $source, 'script', frame_cookie_headers($response));
+            $headers = frame_cookie_headers($response);
+            frame_cookie_rows($result, $source, 'script', $headers);
+            collect_client_result($result, $source, 'script', $headers, $client);
             $code = wp_remote_retrieve_body($response);
             if (strlen($code) >= 262144) $stats['limited'] = true;
         }
