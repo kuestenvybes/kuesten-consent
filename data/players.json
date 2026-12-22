@@ -1,47 +1,7 @@
 {
-  "time": 1797928013,
-  "chrome": "159.0.8154.113",
+  "time": 1797928075,
+  "chrome": "159.0.8154.58",
   "players": {
-    "www.youtube.com": {
-      "loaded": true,
-      "cookies": [
-        {
-          "name": "YSC",
-          "domain": ".youtube.com",
-          "seconds": -1,
-          "httpOnly": true,
-          "partitioned": false
-        },
-        {
-          "name": "VISITOR_INFO1_LIVE",
-          "domain": ".youtube.com",
-          "seconds": 15551991,
-          "httpOnly": true,
-          "partitioned": false
-        },
-        {
-          "name": "VISITOR_PRIVACY_METADATA",
-          "domain": ".youtube.com",
-          "seconds": 15551991,
-          "httpOnly": true,
-          "partitioned": false
-        },
-        {
-          "name": "__Secure-YNID",
-          "domain": ".youtube.com",
-          "seconds": 15551990,
-          "httpOnly": true,
-          "partitioned": true
-        },
-        {
-          "name": "__Secure-ROLLOUT_TOKEN",
-          "domain": ".youtube.com",
-          "seconds": 15551993,
-          "httpOnly": true,
-          "partitioned": true
-        }
-      ]
-    },
     "www.youtube-nocookie.com": {
       "loaded": true,
       "cookies": []
@@ -59,14 +19,14 @@
         {
           "name": "cf_clearance",
           "domain": ".vimeo.com",
-          "seconds": 31535989,
+          "seconds": 31535993,
           "httpOnly": true,
           "partitioned": true
         },
         {
           "name": "__cf_bm",
           "domain": ".vimeo.com",
-          "seconds": 1789,
+          "seconds": 1793,
           "httpOnly": true,
           "partitioned": true
         },
@@ -76,6 +36,46 @@
           "seconds": 34559993,
           "httpOnly": false,
           "partitioned": false
+        }
+      ]
+    },
+    "www.youtube.com": {
+      "loaded": true,
+      "cookies": [
+        {
+          "name": "YSC",
+          "domain": ".youtube.com",
+          "seconds": -1,
+          "httpOnly": true,
+          "partitioned": false
+        },
+        {
+          "name": "VISITOR_INFO1_LIVE",
+          "domain": ".youtube.com",
+          "seconds": 15551992,
+          "httpOnly": true,
+          "partitioned": false
+        },
+        {
+          "name": "VISITOR_PRIVACY_METADATA",
+          "domain": ".youtube.com",
+          "seconds": 15551992,
+          "httpOnly": true,
+          "partitioned": false
+        },
+        {
+          "name": "__Secure-YNID",
+          "domain": ".youtube.com",
+          "seconds": 15551992,
+          "httpOnly": true,
+          "partitioned": true
+        },
+        {
+          "name": "__Secure-ROLLOUT_TOKEN",
+          "domain": ".youtube.com",
+          "seconds": 15551997,
+          "httpOnly": true,
+          "partitioned": true
         }
       ]
     }
