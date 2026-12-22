@@ -47,6 +47,10 @@ function checks(): array {
         ['Browser-Speicher', empty($data['storage']), empty($data['storage']) ? 'Keine Hinweise im Inline-Code.' :
             'Verwendung im Browser prüfen · ' . implode(', ', array_keys($data['storage']))],
         ['Einwilligungsregister', (bool) get_option('kvc_schema'), get_option('kvc_schema') ? 'Register eingerichtet · ' . retention_label(register_days()) . ' Aufbewahrung' : 'Datenbankeinrichtung prüfen.'],
+        ['Plugin-Startschutz', !gate_map() || (gate_owned() && !empty($GLOBALS['kvc_gate_applied'])),
+            !gate_map() ? 'Keine optionalen Plugins zugeordnet.' : (gate_owned() && !empty($GLOBALS['kvc_gate_applied'])
+                ? 'Startfilter geladen. Zuordnungen unter cURL im Webhosting prüfen.'
+                : 'Startschutz nicht bestätigt. Startdatei, Verzeichnis und Konfiguration prüfen.')],
         ['Sperrprotokoll', !isset(recent_blocks()['html|unknown']) && !isset(recent_blocks()['request|unknown']),
             isset(recent_blocks()['html|unknown']) || isset(recent_blocks()['request|unknown'])
                 ? 'Nicht zugeordnete Ressourcen wurden gesperrt. Externe Hosts und betroffene Funktionen prüfen.'

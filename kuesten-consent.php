@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Küsten Consent
  * Description: Lokale Diensterkennung, Vorabblockierung und Einwilligungen für WordPress.
- * Version: 1.8.0
+ * Version: 1.9.0
  * Requires at least: 6.7
  * Requires PHP: 8.1
  * Author: Küstenvybes
@@ -20,6 +20,7 @@ require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/lifetimes.php';
 require_once __DIR__ . '/directory.php';
 require_once __DIR__ . '/settings.php';
+require_once __DIR__ . '/gate.php';
 require_once __DIR__ . '/enforcement.php';
 require_once __DIR__ . '/html.php';
 require_once __DIR__ . '/interface.php';
@@ -43,8 +44,12 @@ require_once __DIR__ . '/runtime-tests.php';
 require_once __DIR__ . '/background.php';
 require_once __DIR__ . '/cloud.php';
 register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\stop_analysis');
+register_deactivation_hook(__FILE__, __NAMESPACE__ . '\\gate_remove');
+register_activation_hook(__FILE__, static function (): void {
+    if (gate_map() && !gate_install()) wp_die('Startschutz konnte nicht wiederhergestellt werden. Dateirechte prüfen.');
+});
 
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const MAX_AGE = 180 * DAY_IN_SECONDS;
 const CONTROL = '<div id="kvc-control-slot"></div>';
 
@@ -55,7 +60,11 @@ function cookie_name(): string {
 function policy_version(): string {
     static $durations;
     $durations ??= wp_json_encode(array_column(services(), 'duration'));
-    return substr(hash('sha256', VERSION . $durations . register_days() . wp_json_encode(settings()) . get_privacy_policy_url()), 0, 16);
+    // The start gate runs before WP_Rewrite exists. Use the same policy inputs in both phases.
+    $map = gate_map();
+    $privacy = $map ? wp_json_encode([$map, get_option('wp_page_for_privacy_policy'), get_option('home'),
+        get_option('permalink_structure')]) : get_privacy_policy_url();
+    return substr(hash('sha256', VERSION . $durations . register_days() . wp_json_encode(settings()) . $privacy), 0, 16);
 }
 
 /**

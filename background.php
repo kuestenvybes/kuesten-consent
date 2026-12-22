@@ -80,7 +80,7 @@ add_action('admin_post_kvc_automation', static function (): void {
         wp_die('Zugriff verweigert.', '', ['response' => 403]);
     }
     $mode = $_POST['mode'] ?? '';
-    if (in_array($mode, ['off', 'handles', 'all'], true)) {
+    if (in_array($mode, ['off', 'handles', 'all', 'guard'], true)) {
         update_option('kvc_curl_mode', $mode);
     }
     if (!cloud_enabled()) {
@@ -120,18 +120,19 @@ function render_automation(): void {
             <?php endif; ?>
             <label>cURL für die gesamte Website
                 <select name="mode">
-                    <?php foreach (['off' => 'Automatik aus', 'handles' => 'Globale Handles', 'all' => 'Globale Handles und erkannte Namespaces'] as $mode => $label) : ?>
+                    <?php foreach (['off' => 'Automatik aus', 'handles' => 'Globale Handles', 'all' => 'Globale Handles und erkannte Namespaces', 'guard' => 'Einzelaufrufe in erkannten Namespaces vor Versand prüfen'] as $mode => $label) : ?>
                         <option value="<?php echo $mode; ?>" <?php selected(background_mode(), $mode); ?>><?php echo esc_html($label); ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
             <p>Bei WordPress-Anfragen einschließlich Cronjobs prüfen wir erhaltene globale Handles mit HTTP-Antwort. Die erweiterte Prüfung leitet geeignete cURL-Aufrufe ab init im PHP-Namespace um. Spät geladene gleichnamige Funktionen können Konflikte verursachen. Vor dem Einsatz auf einer Testseite prüfen.</p>
-            <?php if (background_mode() === 'all') : ?>
+            <p>Die Option „Einzelaufrufe“ prüft unqualifizierte curl_exec-Aufrufe nach der Analyse ab init gegen die Serverregeln. Gesperrte Ziele liefern false. Automatische Weiterleitungen am Handle werden auch bei Freigabe abgeschaltet. Globale, importierte und parallele Aufrufe bleiben außerhalb dieses Modus.</p>
+            <?php if (in_array(background_mode(), ['all', 'guard'], true)) : ?>
                 <p><?php echo esc_html(sprintf('%d mögliche Funktionen · %d automatisch in dieser Anfrage registriert · maximal 40',
                     count(probe_candidates()), apply_filters('kvc_installed_probes', 0))); ?></p>
                 <?php if (defined('KVC_DISABLE_PROBES') && KVC_DISABLE_PROBES) : ?>
                     <p>Namespace-Prüfung in der WordPress-Konfiguration deaktiviert.</p>
-                <?php elseif (curl_observer()) : ?>
+                <?php elseif (background_mode() === 'all' && curl_observer()) : ?>
                     <p>Die installierte PHP-Laufzeitbeobachtung übernimmt die Prüfung.</p>
                 <?php endif; ?>
             <?php endif; ?>

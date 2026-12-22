@@ -54,6 +54,9 @@ function install_probe(string $space, string $function): bool {
     $body = $function === 'curl_exec' ? <<<'SINGLE'
 function curl_exec(\CurlHandle $handle): string|bool {
     try {
+        if (\Kueste\Consent\background_mode() === 'guard') {
+            return \Kueste\Consent\monitored_curl_exec($handle);
+        }
         return \curl_exec($handle);
     } finally {
         \Kueste\Consent\probe_capture($handle);
@@ -101,7 +104,7 @@ add_action('init', static function (): void {
         $key = 'handles';
         $mode = 'handles';
     }
-    $auto = $mode === 'all' && !curl_observer();
+    $auto = $mode === 'guard' || ($mode === 'all' && !curl_observer());
     if ($auto || $key !== 'handles') {
         $candidates = probe_candidates();
         if ($key !== 'handles') {
@@ -114,6 +117,10 @@ add_action('init', static function (): void {
         }
         if ($auto) {
             $installed = 0;
+            if ($mode === 'guard') {
+                $candidates = array_filter($candidates, static fn($c) => $c[1] === 'curl_exec'
+                    && strcasecmp($c[0], __NAMESPACE__) !== 0);
+            }
             foreach (array_slice($candidates, 0, 40) as $candidate) {
                 if (install_probe(...$candidate)) {
                     ++$installed;

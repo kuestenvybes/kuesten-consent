@@ -81,7 +81,7 @@ function monitored_curl_exec(\CurlHandle $handle): string|bool {
     }
     if (!curl_setopt($handle, CURLOPT_FOLLOWLOCATION, false)) return false;
     try {
-        return curl_exec($handle);
+        return \curl_exec($handle);
     } finally {
         capture_native_curl($handle);
     }
@@ -223,7 +223,7 @@ function render_transport(): void {
     ?>
     <section class="kvc-panel">
         <h2>cURL im Webhosting</h2>
-        <?php render_curl_test(); ?>
+        <?php render_gate(); render_curl_test(); ?>
         <p><?php echo function_exists('curl_exec') ? 'WordPress-cURL-Beobachtung aktiv. Transportstarts und Antworten erscheinen getrennt unter „Externe Verbindungen“.' : 'Die PHP-cURL-Funktion ist nicht verfügbar.'; ?></p>
         <p><?php echo curl_observer() ? (extension_loaded('kvc_curl') ? 'Nativer KVC-Beobachter aktiv · curl_exec und abgeschlossene Multi-Handles über curl_multi_info_read.' : 'OpenTelemetry für curl_exec aktiv.') :
             'Für weitere Integrationen steht der cURL-Adapter bereit. Die Quellcode-Analyse zeigt auch potenzielle Aufrufe ohne Laufzeitnachweis.'; ?></p>
