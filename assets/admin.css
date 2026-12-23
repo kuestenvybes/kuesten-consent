@@ -91,3 +91,9 @@
     #kvc-activity .kvc-check { grid-template-columns:minmax(0,1fr) auto; }
     #kvc-activity .kvc-service-actions { grid-column:1/-1; }
 }
+.kvc-versions strong { overflow-wrap:anywhere; }
+.kvc-release ul { list-style:disc; padding-left:20px; margin:18px 0; overflow-wrap:anywhere; }
+.kvc-release li { margin-bottom:10px; }
+.kvc-release li::marker { color:var(--accent); }
+.kvc-release .button-primary { white-space:normal; }
+@media (max-width:800px) { .kvc-versions { grid-template-columns:1fr; } }

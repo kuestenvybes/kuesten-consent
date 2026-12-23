@@ -12,6 +12,7 @@ $cleanup = static function (): void {
     wp_clear_scheduled_hook('kvc_daily');
     wp_clear_scheduled_hook('kvc_continue');
     delete_option('kvc_cloud');
+    delete_option('kvc_release_status');
     if (!get_option('kvc_erase')) {
         return;
     }

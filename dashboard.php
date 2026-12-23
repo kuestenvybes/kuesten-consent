@@ -75,7 +75,11 @@ function checks(): array {
 }
 
 function admin_header(string $tab): void {
-    $tabs = ['health' => 'Healthcheck', 'services' => 'Dienste & Einstellungen', 'catalog' => 'Katalog & Laufzeiten', 'history' => 'Verlauf', 'register' => 'Einwilligungsregister'];
+    $tabs = ['health' => 'Healthcheck', 'services' => 'Dienste & Einstellungen', 'catalog' => 'Katalog & Laufzeiten', 'history' => 'Verlauf', 'register' => 'Einwilligungsregister', 'system' => 'Systeminfos'];
+    $status = get_option('kvc_release_status', []);
+    if (!empty($status['latest']['version']) && version_compare($status['latest']['version'], VERSION, '>')) {
+        $tabs['system'] .= ' · Update';
+    }
     ?>
     <div class="wrap kvc-admin">
         <h1>Küsten Consent</h1>

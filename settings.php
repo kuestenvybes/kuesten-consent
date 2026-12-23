@@ -206,10 +206,14 @@ function settings_page(): void {
         return;
     }
     $tab = sanitize_key($_GET['tab'] ?? 'health');
-    if (!in_array($tab, ['health', 'services', 'history', 'catalog', 'register'], true)) {
+    if (!in_array($tab, ['health', 'services', 'history', 'catalog', 'register', 'system'], true)) {
         $tab = 'health';
     }
     admin_header($tab);
+    if ($tab === 'system') {
+        system_info_page();
+        return;
+    }
     if ($tab === 'catalog') {
         directory_page();
         return;
