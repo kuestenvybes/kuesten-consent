@@ -42,12 +42,18 @@ function github_release(string $version = ''): ?array {
     $version = $matches[1];
     $name = 'kuesten-consent-' . $version . '.zip';
     $url = RELEASE_PAGE . '/download/v' . $version . '/' . $name;
-    $download = '';
+    $download = $digest = '';
     foreach ($data['assets'] as $asset) {
         if (($asset['state'] ?? '') === 'uploaded' && ($asset['name'] ?? '') === $name &&
-            ($asset['browser_download_url'] ?? '') === $url) $download = $url;
+            ($asset['browser_download_url'] ?? '') === $url) {
+            $download = $url;
+            if (is_string($asset['digest'] ?? null) && preg_match('/^sha256:([a-f0-9]{64})$/D', $asset['digest'], $hash)) {
+                $digest = $hash[1];
+            }
+            break;
+        }
     }
-    return ['version'=>$version, 'date'=>$date, 'download'=>$download,
+    return ['version'=>$version, 'date'=>$date, 'download'=>$download, 'sha256'=>$digest,
         'notes'=>release_summary(is_string($data['body'] ?? null) ? $data['body'] : '')];
 }
 
@@ -67,7 +73,7 @@ function release_status(bool $manual = false): array {
         $state['published'] = github_release(VERSION)['date'] ?? 0;
     }
     // Bundled release metadata also works when WordPress blocks external HTTP.
-    if (!$state['published'] && VERSION === '1.19.0') {
+    if (!$state['published'] && VERSION === '1.20.0') {
         $state['published'] = (new \DateTimeImmutable('2026-12-23', wp_timezone()))->getTimestamp();
     }
     update_option('kvc_release_status', $state, false);
@@ -93,6 +99,9 @@ function system_info_page(): void {
     $format = static fn($time) => $time ? wp_date('d.m.Y', $time) : 'Nicht verfügbar';
     $page = $latest ? RELEASE_PAGE . '/tag/v' . $latest['version'] : RELEASE_PAGE;
     ?>
+    <?php if (($_GET['kvc_updated'] ?? '') === VERSION) : ?>
+        <div class="notice notice-success inline"><p>Küsten Consent wurde auf Version <?php echo esc_html(VERSION); ?> aktualisiert.</p></div>
+    <?php endif; ?>
     <section class="kvc-hero">
         <div>
             <h2><?php echo esc_html($title); ?></h2>
@@ -123,14 +132,21 @@ function system_info_page(): void {
                 <ul><?php foreach ($latest['notes'] as $note) : ?><li><?php echo esc_html($note); ?></li><?php endforeach; ?></ul>
             <?php else : ?><p>Keine Zusammenfassung verfügbar.</p><?php endif; ?>
             <?php if ($comparison > 0 && $latest['download']) : ?>
-                <a class="button button-primary" href="<?php echo esc_url($latest['download']); ?>">Version <?php echo esc_html($latest['version']); ?> als ZIP herunterladen</a>
+                <?php if (!$state['failed'] && can_install_release() && installable_release($latest)) : ?>
+                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="kvc-install">
+                        <input type="hidden" name="action" value="kvc_install_release">
+                        <?php wp_nonce_field(release_nonce($latest)); ?>
+                        <button class="button button-primary" type="submit">Update auf <?php echo esc_html($latest['version']); ?> installieren</button>
+                        <p>WordPress prüft das Paket und schaltet die Website während des Austauschs kurz in den Wartungsmodus.</p>
+                    </form>
+                <?php endif; ?>
+                <a class="button" href="<?php echo esc_url($latest['download']); ?>">Version <?php echo esc_html($latest['version']); ?> als ZIP herunterladen</a>
             <?php endif; ?>
             <p><a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url($page); ?>">Vollständige Release Notes auf GitHub ↗</a></p>
         </section>
         <section class="kvc-panel">
             <h2>Systemumgebung</h2>
             <?php foreach (['WordPress'=>get_bloginfo('version'), 'PHP'=>PHP_VERSION,
-                'WooCommerce'=>defined('WC_VERSION') ? WC_VERSION : 'Nicht aktiv',
                 'Zeitzone'=>wp_timezone_string(), 'Aktive Dienste'=>count(active_services(inventory()['services'] ?? []))] as $label=>$value) : ?>
                 <div class="kvc-check"><?php echo esc_html($label); ?><strong><?php echo esc_html((string)$value); ?></strong></div>
             <?php endforeach; ?>
